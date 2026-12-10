@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ survey.teacher.name }}代表作的引用影响调研</title>
+<style>
+  :root { color-scheme: light; --ink: #1a2934; --muted: #526470; --line: #d7e1e6; --accent: #135b60; --wash: #eef6f4; --quiet: #f5f8fa }
+  * { box-sizing: border-box }
+  html { scroll-padding-top: 1rem }
+  body { margin: 0; color: var(--ink); background: #f3f6f7; font: 16px/1.7 "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif }
+  main { width: min(1120px, calc(100% - 32px)); margin: 2rem auto 3rem; background: white; padding: clamp(20px, 5vw, 60px) }
+  h1, h2, h3, h4 { line-height: 1.3; text-wrap: pretty }
+  h1 { font-size: clamp(2rem, 5vw, 3.25rem); margin: .5rem 0 }
+  h2 { margin: 2.15rem 0 .8rem; padding-top: 1.1rem; border-top: 1px solid var(--line) }
+  h3 { margin: 1.55rem 0 .6rem; font-size: 1.28rem }
+  h4 { margin: .85rem 0 .4rem }
+  p { margin: .45rem 0 .8rem }
+  a { color: var(--accent); text-underline-offset: .18em; overflow-wrap: anywhere }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 1.25rem 0 }
+  table { width: 100%; border-collapse: collapse; margin: .7rem 0 1rem }
+  th, td { padding: .62rem .55rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line) }
+  thead { background: var(--quiet) }
+  blockquote { margin: .65rem 0; padding: .55rem .8rem; border-left: 3px solid #93b5b7; background: var(--quiet); overflow-wrap: anywhere }
+  .lead, .positive { background: var(--wash); border-left: 3px solid var(--accent); padding: .85rem 1rem }
+  .positive { margin: .75rem 0 }
+  .positive h4 { margin-top: 0 }
+  .meta, .small { color: var(--muted); font-size: .92rem }
+  .ev { white-space: nowrap; font: .82em ui-monospace, Consolas, monospace }
+  .scroll { overflow-x: auto }
+  .paper-title { min-width: 14rem }
+  .proof { border-top: 1px solid var(--line); padding: .75rem 0; overflow-wrap: anywhere }
+  .proof:target { outline: 2px solid #8cb7b4; outline-offset: .4rem }
+  details { margin: .6rem 0 }
+  details li { margin-bottom: .35rem }
+  @media print {
+    body, main { background: white; margin: 0; width: auto; padding: 0 }
+    nav { display: none }
+    tr, blockquote { break-inside: avoid }
+    h2, h3, h4 { break-after: avoid }
+    p { orphans: 2; widows: 2 }
+  }
+</style>
+</head>
+{% macro cite(id) %}<a class="ev" href="#ev-{{ id }}">[{{ id }}]</a>{% endmacro %}
+{% macro ratio(value) -%}
+  {{ value.numerator }}/{{ value.denominator }}{% if value.rate is not none %}（{{ "%.1f"|format(value.rate * 100) }}%）{% endif %}
+{%- endmacro %}
+{% set paper_status = {
+  "POSITIVE": "已核实正向引用", "CHECKED_NON_POSITIVE": "已复核正文，所见为非正向用途",
+  "NO_CONFIRMED_POSITIVE": "已定位正文，未确认正向引用",
+  "NO_FULLTEXT": "缺可核查全文，用途未知", "LOCATE_FAILED": "有全文，引用位置未核实",
+  "PURPOSE_UNKNOWN": "归属或用途仍待核", "OUTSIDE_SAMPLE": "样本外补充核验"
+} %}
+{% set index_status = {"COMPLETE": "完整返回", "PARTIAL": "部分返回", "TRUNCATED": "分页边界截断", "FAILED": "未取得", "OUTSIDE_SCOPE": "查询窗口不适用"} %}
+<body>
+<main>
+  <header>
+    <div class="meta">学者引用调研</div>
+    <h1>{{ survey.teacher.name }}代表作的引用影响</h1>
+    <p class="meta">{% if survey.teacher.institution %}{{ survey.teacher.institution }} · {% endif %}<a href="https://openalex.org/{{ survey.teacher.openalex_id }}">作者档案 · {{ survey.teacher.index_name }}</a></p>
+  </header>
+  <nav aria-label="报告目录">
+    <a href="#overview">摘要</a><a href="#selection">选篇依据</a><a href="#findings">逐篇核查</a><a href="#coverage">覆盖与限制</a><a href="#evidence">证据附录</a>
+  </nav>
+
+  <section id="overview">
+    <h2>摘要</h2>
+    <div class="lead">
+      <p>本次调查选取 {{ representatives|length }} 篇代表作，抽样核查 {{ survey.sample_size }} 篇后续论文。{% if survey.distinct_positive_papers %}在本次证据范围内，{{ survey.distinct_positive_papers }} 篇独立后续论文有经复核的正向引用，其中 {{ survey.distinct_positive_sample_papers }} 篇在分层样本内。{% else %}在本次已核查材料中，未发现符合发布条件的正向引用。{% endif %}</p>
+      {% for work in representatives if work.positive_papers %}
+      {% set article = work.articles|selectattr("positives")|first %}
+      {% set finding = article.positives[0] %}
+      <p>{% if finding.joint_mention %}《{{ article.title }}》在正文中并列肯定 {{ finding.joint_objects|join(" 与 ") }}。{% else %}《{{ article.title }}》对 {{ work.anchor.aliases[0] if work.anchor.aliases else work.title }} 的引用经复核判定为{% for label in finding.nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}。{% endif %}{{ cite(finding.id) }}</p>
+      {% endfor %}
+      <p>样本全文获取率为 {{ ratio(survey.fulltext_line.after_source_followup) }}。{% if survey.fulltext_line.remaining_without_fulltext %} {{ survey.fulltext_line.remaining_without_fulltext }} 篇缺可核查全文，引用用途仍未知{% for work in representatives %}{% for article in work.articles if article.status == "NO_FULLTEXT" %}{% for row in article.records %} {{ cite(row.id) }}{% endfor %}{% endfor %}{% endfor %}。{% endif %}结论适用于本次检索窗口及实际核查材料。<a href="#coverage">查看统计口径</a></p>
+    </div>
+  </section>
+
+  <section id="selection">
+    <h2>代表作筛选与调查边界</h2>
+    <p>代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% else %}按 OpenAlex 的作者角色和被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
+    <p>后续论文须晚于对应原作，{% if survey.scope.citing_from %}出版日期在 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }} 之间{% else %}出版日期截至 {{ survey.scope.citing_to }}{% endif %}。按距原作发表的年限分层，每篇代表作最多抽 {{ survey.scope.citations_per_work }} 篇。按可识别的论文标识和版本合并独立支持篇数。</p>
+    <div class="scroll"><table>
+      <thead><tr><th class="paper-title">代表作</th><th>年份</th><th>索引作者角色</th><th>索引被引数</th><th>抽样数</th><th>配额空缺</th></tr></thead>
+      <tbody>{% for work in representatives %}
+        <tr><td><a href="#work-{{ work.key }}">{{ work.title }}</a> {{ cite(work.selection_id) }}</td><td>{{ work.publication_date[:4] }}</td><td>{{ work.role }}</td><td>{{ work.indexed_citations if work.indexed_citations is not none else "未记录" }}</td><td>{{ work.sampled }}</td><td>{{ work.sampling.unfilled_slots }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section id="findings">
+    <h2>逐篇核查</h2>
+    {% for work in representatives %}
+    <section id="work-{{ work.key }}">
+      <h3>{{ work.title }}</h3>
+      {% if work.authorship %}<p>{{ work.authorship.statement }} {{ cite(work.authorship.id) }}</p>{% endif %}
+      {% if work.contribution %}
+        {% if work.contribution.statement %}<p>{{ work.contribution.statement }} {{ cite(work.contribution.id) }}</p>
+        {% else %}<p>原作摘要中的贡献表述 {{ cite(work.contribution.id) }}</p><blockquote lang="en">{{ work.contribution.quote }}</blockquote>{% endif %}
+      {% else %}
+        <p class="meta">本批快照缺少可回查的原作贡献片段。{{ cite(work.selection_id) }}</p>
+      {% endif %}
+      <p>本作样本共 {{ work.sampled }} 篇，{{ work.with_fulltext }} 篇取得可核查全文，{{ work.located }} 篇定位到引用正文。{% if not work.positive_papers %}在本次已核查材料中，未发现符合发布条件的明确肯定、方法采用或扩展。{% endif %}</p>
+      {% for article in work.articles if article.positives %}
+      <article class="positive">
+        <h4>{{ article.title }}</h4>
+        {% if not article.in_sample %}<p class="small">样本外补充核验，未计入分层样本分母。</p>{% endif %}
+        {% for finding in article.positives %}
+          {% set authors = finding.prominence|default([])|selectattr("positive_supported")|list %}
+          {% set binding = finding.details.method_binding|default({}) %}
+          <p>{% if binding.component %}沿用 {{ binding.component }}。{% else %}{% for label in finding.nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}。{% endif %}{% if finding.joint_mention %}引用论文并列肯定 {{ finding.joint_objects|join(" 与 ") }}。{% elif "PRAISE" in finding.nature %}评价主语为引用论文，评价范围以原句为准。{% endif %}{{ cite(finding.id) }}</p>
+          <blockquote lang="en">{{ finding.quote|trim }}</blockquote>
+          {% if authors %}
+          <p>身份核验确认该论文有 {% for author in authors %}{% if not loop.first %}、{% endif %}{{ author.names|join(" / ") }}（{{ author.honors|map("replace", "_FELLOW", " Fellow")|map("replace", "_", " ")|join("、") }}）{% endfor %}署名。{{ cite(finding.id) }}</p>
+          {% endif %}
+          {% if finding.reason %}<p class="small">复核依据 · {{ finding.reason }} {{ cite(finding.id) }}</p>{% endif %}
+        {% endfor %}
+      </article>
+      {% endfor %}
+
+      {% if work.articles %}
+      <div class="scroll"><table>
+        <thead><tr><th class="paper-title">后续论文</th><th>核查结果</th><th>引用性质</th><th>证据编号</th></tr></thead>
+        <tbody>{% for article in work.articles %}
+          {% set labels = article.all_records|map(attribute="nature")|sum(start=[])|unique|list %}
+          <tr><td>{{ article.title }}{% if not article.in_sample %}<div class="small">样本外</div>{% endif %}</td>
+            <td>{{ paper_status[article.status] }}</td>
+            <td>{% for label in labels %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% else %}未核实{% endfor %}</td>
+            <td>{% for row in article.all_records %}{{ cite(row.id) }} {% endfor %}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </section>
+
+  <section id="coverage">
+    <h2>筛选过滤、适用条件与覆盖</h2>
+    <p>正向统计要求引用正文、标记和参考条目一致，并经复核确认为方法采用、方法扩展或明确肯定。同一篇论文的多个片段保留各自编号，独立支持篇数合并计算。共同作者头衔由身份来源核验，论文中的评价以该论文为主语。</p>
+    <p>只使用数据集、基准或模型资源的引用归入资源复用。背景提及、基线比较、局限讨论和部件级设计启发各自保留性质，正向统计仅基于已核实的方法采用、方法扩展和明确肯定。取得全文但定位或归属未核实，以及缺全文的记录，仍保留各自的未知状态。</p>
+    <div class="scroll"><table>
+      <thead><tr><th>覆盖指标</th><th>分子 / 分母</th></tr></thead>
+      <tbody><tr><td>取得可核查全文 / 尝试取得全文的样本论文</td><td>{{ ratio(survey.fulltext_line.after_source_followup) }}</td></tr>
+      <tr><td>定位到引用正文 / 已取得全文的样本论文</td><td>{{ ratio(survey.semantic_line.final_location_of_acquired) }}</td></tr>
+      <tr><td>至少一处归属成立 / 已定位正文的样本论文</td><td>{{ ratio(survey.semantic_line.final_papers_with_at_least_one_attributed_context) }}</td></tr></tbody>
+    </table></div>
+    {% if survey.sample_paper_outcomes %}
+    <p>样本论文结果{% for flag, count in survey.sample_paper_outcomes.items() %}{{ " · " if loop.first else "，" }}{{ paper_status[flag] }} {{ count }} 篇{% endfor %}。</p>
+    {% endif %}
+    {% if survey.review.automated_attempted is defined %}
+    <p>正文独立复核覆盖 {{ survey.review.automated_attempted }} 条记录，其中 {{ survey.review.automated_verified }} 条完成核验，{{ survey.review.pending_records }} 条待核。本次措辞筛查将 {{ survey.review.positive_language_screened }} 条记录列入复核。<a href="../W-09/auto-review.jsonl">独立复核记录</a></p>
+    {% endif %}
+    {% if survey.representative_sources %}
+    <p>原作贡献已从 PDF 定位 {{ survey.representative_sources.values()|selectattr("status", "equalto", "SOURCE_TEXT")|list|length }} 篇，自动核查范围 {{ survey.representative_sources|length }} 篇。<a href="../W-09/representative-source-status.json">原作来源记录</a></p>
+    {% endif %}
+    {% if survey.sources %}
+    <p>本次引用索引为 {{ survey.sources.citation_indexes|join("、") }}，全文路线为 {{ survey.sources.fulltext_routes|join(" → ") or "关闭自动取全文" }}。</p>
+    {% endif %}
+    {% if survey.source_coverage %}
+    <div class="scroll"><table>
+      <thead><tr><th>代表作</th><th>索引</th><th>返回状态</th><th>已取得 / 索引声明记录数</th><th>缺出版日期</th></tr></thead>
+      <tbody>{% for work in representatives %}{% for name, row in survey.source_coverage.get(work.key, {}).get("providers", {}).items() %}
+        <tr><td>{{ work.anchor.aliases[0] if work.anchor.aliases else work.title }}</td><td>{{ name }}</td>
+          <td>{{ index_status.get(row.status, row.status) }}{% if row.http %}（HTTP {{ row.http }}）{% endif %}{% if row.reason %} · {{ row.reason }}{% endif %}</td>
+          <td>{{ row.retrieved }} / {{ row.reported_total if row.reported_total is defined and row.reported_total is not none else "未知" }}</td>
+          <td>{{ row.missing_publication_date|default("未单列") }}</td></tr>
+      {% endfor %}{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+      <p>索引未返回的文献、缺失全文及解析未定位的正文，可能包含尚未核实的引用用途。来源受限或抽样不足时，结论范围随实际核查范围缩小。</p>
+    {% if survey.grobid_fallback %}
+    <p>OpenAlex GROBID 全文补查尝试 {{ survey.grobid_fallback|length }} 篇，补回 {{ survey.grobid_fallback.values()|selectattr("status", "equalto", "LOCATED")|list|length }} 篇。逐篇结果见<a href="coverage.json">覆盖统计</a>。</p>
+    {% endif %}
+    {% if survey.prominence and survey.prominence.automatic_results_pending_revalidation %}
+    <p>本批旧版自动声望核验结果待按当前规则复验。<a href="../prominence/prominence-coverage.json">存档统计</a></p>
+    {% elif survey.prominence %}
+    <p>声望核验覆盖 {{ survey.prominence.reviewed_candidates }}/{{ survey.prominence.candidate_count }} 个候选，核实 {{ survey.prominence.verified_people }} 位作者的头衔。该人数包含已核头衔但在本次证据中只有非正向引用的署名作者。<a href="../prominence/prominence-coverage.json">身份核验统计</a></p>
+    {% if survey.prominence.automated_attempted is defined %}
+    <p>程序主动核验 {{ survey.prominence.automated_attempted }} 位候选，其中 {{ survey.prominence.automated_pending }} 位仍待核，队列中另有 {{ survey.prominence.queued_without_attempt }} 位尚未进入自动核验。本次有 {{ survey.prominence.verified_people_with_positive_evidence }} 位已核身份与头衔的作者有可回查的正向正文证据。<a href="../prominence/prominence-attempts.jsonl">逐人补查记录</a></p>
+    {% endif %}
+    {% endif %}
+    {% if survey.call_budget %}
+    <p class="small">本次 HTTP 请求 {{ survey.call_budget.usage.http_requests }} 次，模型调用 {{ survey.call_budget.usage.model_calls }} 次。<a href="../call-budget.json">调用限制和用量记录</a></p>
+    {% endif %}
+  </section>
+
+  <section id="evidence">
+    <h2>证据附录</h2>
+    <p><a href="evidence-appendix.csv">证据 CSV</a> · <a href="evidence-appendix.jsonl">证据 JSONL</a> · <a href="coverage.json">覆盖统计 JSON</a></p>
+    {% for row in appendix %}
+    {% set details = row.details|default({}) %}
+    <article class="proof" id="ev-{{ row.id }}">
+      <h3><span class="ev">{{ row.id }}</span> · {{ row.citing_work or row.cited_work }}</h3>
+      <p class="small">{{ status_labels.get(row.verification_status, "核查状态未记录") }}{% if row.attribution %} · {{ attribution_labels.get(row.attribution, row.attribution) }}{% endif %}{% if details.review_status == "REVIEWED" %} · 已人工复核{% elif details.review_status == "AUTO_VERIFIED" %} · 已自动独立复核{% elif details.review_status == "PENDING" %} · 待核{% elif details.review_status == "NOT_IN_AUDIT" %} · 仅首轮判定{% endif %}{% if row.nature %} · {% for label in row.nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}{% endif %}</p>
+      {% if row.statement %}<p>{{ row.statement }}</p>{% endif %}
+      {% if row.quote %}<blockquote lang="en">{{ row.quote|trim }}</blockquote>{% endif %}
+      {% if row.display_location %}<p>原文位置 · {{ row.display_location }}</p>{% endif %}
+      {% if row.in_text_marker %}<p>引用标记 · {{ row.in_text_marker if row.in_text_marker is string else row.in_text_marker|join("、") }}</p>{% endif %}
+      {% if details.citation_sentence %}
+      <details><summary>对应引文片段 · {{ details.citation_sentence.display_location }}</summary>
+        <blockquote lang="en">{{ details.citation_sentence.quote }}</blockquote>
+      </details>
+      {% endif %}
+      {% if details.comparison_lead %}
+      <details><summary>比较句前半段 · {{ details.comparison_lead.display_location }}</summary>
+        <blockquote lang="en">{{ details.comparison_lead.quote }}</blockquote>
+      </details>
+      {% endif %}
+      {% if details.evaluation_binding %}<p>评价对象 · {{ details.evaluation_binding.objects|join("、") }}。原句肯定谓词 · “{{ details.evaluation_binding.predicate }}”</p>{% endif %}
+      {% if details.version_read %}<p>所读版本 · {{ details.version_read }}</p>{% endif %}
+      {% if row.reference %}
+      <details><summary>参考文献条目</summary>
+        {% if row.reference is string %}<p lang="en">{{ row.reference }}</p>
+        {% else %}<ul>{% for ref in row.reference %}<li lang="en">{{ ref }}</li>{% endfor %}</ul>{% endif %}
+      </details>
+      {% endif %}
+      {% if row.reason %}<p>核查说明 · {{ row.reason }}</p>{% endif %}
+      {% if details.acquisition_reason %}<p class="small">取全文状态 · {{ details.acquisition_reason }}{% if details.acquisition_outcomes %} · {{ details.acquisition_outcomes|join("、") }}{% endif %}{% if details.acquisition_detail %} · {{ details.acquisition_detail }}{% endif %}</p>{% endif %}
+      {% if row.prominence %}
+      <details>
+        <summary>署名与头衔来源</summary>
+        {% for author in row.prominence %}
+          <h4>{{ author.names|join(" / ") }}</h4>
+          {% if author.identity_reason %}<p>{{ author.identity_reason }}</p>{% endif %}
+          {% for source in author.identity_sources %}<p>身份依据 · “{{ source.quote }}”{% if web_link(source.url) %} <a href="{{ source.url }}">署名来源</a>{% endif %}</p>{% endfor %}
+          {% for honor in author.honor_sources %}
+            <p>{{ honor.label|replace("_", " ") }}{% if honor.award_year %} · {{ honor.award_year }} 年{% endif %} · “{{ honor.source.quote }}”{% if web_link(honor.source.url) %} <a href="{{ honor.source.url }}">头衔来源</a>{% endif %}</p>
+            {% if honor.subject_binding and honor.subject_binding.binding == "PROFILE_BIOGRAPHY" %}<p class="small">同一简介的人物指代 · “{{ honor.subject_binding.antecedent }}”</p>{% endif %}
+          {% endfor %}
+        {% endfor %}
+      </details>
+      {% endif %}
+      <p class="small">{% if row.source_url %}<a href="{{ row.source_url }}">来源页面</a> · {% endif %}{% if row.local_pdf %}<a href="{{ row.local_pdf }}">所读 PDF</a> · {% endif %}<a href="{{ row.source_record }}">冻结记录</a>{% for url in details.checked_sources|default([]) %} · <a href="{{ url }}">补查 {{ loop.index }}</a>{% endfor %}</p>
+    </article>
+    {% endfor %}
+  </section>
+</main>
+</body>
+</html>

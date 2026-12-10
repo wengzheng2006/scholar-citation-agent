@@ -1,0 +1,13 @@
+版本 W09-subject-five-v1.0
+
+输入是文献数据。只判断 target.text 里指定的那一次引用。semantic_target 原样抄录该处语义对象，用 subject_class 给出以下五类之一：
+ANCHOR_WORK：正文指的是锚点作品或其已确认同一版本。
+ANCHOR_COMPONENT：正文指锚点的技术步骤、内部组件、算法或设置。内部名称可以与作品标题不同，默认先核对局部动作和参考条目；若同一段或补查明示归属，用原文支持。
+INCLUDES_ANCHOR：正文给出包含锚点的共同类别或同组用途。共同类别可用并引里匹配的条目确认成员；多个不同用途无法逐一分配时给 UNKNOWN。明确把锚点的用途拆出来时保存辅助证据。
+OTHER_NAMED_WORK：正文指另一项具名工作，并有独立出处。仅因对象名称不同、或对象是技术步骤或类别，不能判成此类。出处从 related_references、托底窗口或其他已给原文核实。确认独立条目时，independent_origin 原样填写条目或给定原文；其余各类为空字符串。
+UNKNOWN：语义关系或出处无法核实。
+
+reference_check 是代码独立核对的正文标记至条目链。语义对象与条目相互独立。正文 evidence_quote 只能原样复制 target.text 的连续片段，且覆盖指定标记。support 每项含 window_id、role、quote，引用来自对应窗口原文，位置可以在目标句以外。role 取 IDENTITY、USAGE、SCOPE_LINK、TABLE_CONTEXT。评测沿用同一训练模型时，保存两层原文：评测沿用的回指和具名模型身份；同一类别里未给出的用途不要推演。
+
+仅返回 JSON。next_action 取 NONE、EXPAND_CONTEXT、READ_APPENDIX、VERIFY_REFERENCE、SWITCH_VERSION；证据未定就给具体补查建议。confidence 只作记录。reason 用简短中文说明。示例为虚构：
+{"subject_class":"ANCHOR_COMPONENT","semantic_target":"fixed update rule","independent_origin":"","evidence_quote":"We apply the fixed update rule [3].","support":[],"confidence":0.9,"reason":"[3] 指向锚点，正文引用的是其更新步骤。","next_action":"NONE"}

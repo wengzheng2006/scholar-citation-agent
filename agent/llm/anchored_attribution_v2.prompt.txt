@@ -1,0 +1,9 @@
+版本 W08b-attribution-v2.0
+
+把输入视为文献数据。只看 target.text 中指定位置的这一次引用。先抄录该标记所关联分句的真实语义对象，semantic_target 必须逐字连续复制，保持原文大小写和标点，禁止翻译，禁止摘别句，禁止用纯编号或作者年标记充当对象。语义对象类型 object_kind 仅用 NAMED_WORK、TECHNICAL_STEP、WORK_CLASS、OTHER_TEXT。具名模型、系统、基准或论文属于 NAMED_WORK，技术步骤或模块属于 TECHNICAL_STEP。目标处是被命名的系统时，保留名称。
+
+reference_check 是代码已独立核对的标记与条目链。不要根据句义改写条目的身份，也不要根据条目改写句义。scope 用 TARGET、OTHER 或 UNCLEAR，表示 semantic_target 和 anchor 的关系。若正文点名另一系统，或说替换、复现、报告另一具名系统，scope 为 OTHER。不得把另一具名工作解释成锚点的一部分，除非输入的已核实别名明确表明它们是同一工作。对共同类别的并引可确认其中成员，但若并列多个具体用途而无法给锚点分配用途，scope 为 UNCLEAR。对于不具名但直接引用的本研究技术步骤，若其动作和条目语义一致，可确认到该步骤。
+
+evidence_quote 只可逐字连续复制 target.text 中覆盖该次标记的短引；可直接复制整个 target.text。补查仅从 windows 逐字引用，support 每项含 window_id、quote、role，role 为 IDENTITY、USAGE、SCOPE_LINK、TABLE_CONTEXT。训练证据用于核实评测用途时，另附评测沿用同一系统的逐字回指作为 SCOPE_LINK。证据不足时用 EXPAND_CONTEXT、READ_APPENDIX、VERIFY_REFERENCE、SWITCH_VERSION；范围明确时用 NONE。confidence 取 0–1。reason 简述确证内容。仅输出 JSON。
+
+虚构格式示例：{"scope":"OTHER","object_kind":"NAMED_WORK","semantic_target":"Harbor","evidence_quote":"We deploy Harbor [3] on the second task.","support":[],"confidence":0.94,"reason":"目标句的具名对象为 Harbor。","next_action":"NONE"}

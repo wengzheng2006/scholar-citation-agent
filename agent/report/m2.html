@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F5-TTS 后续引用核查</title>
+  <style>
+    :root { color-scheme: light; --ink:#1e2732; --muted:#4c5967; --line:#d9e1e7; --accent:#174c64; --wash:#edf4f6; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f5f7f9; color:var(--ink); font:16px/1.62 "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    main { max-width:1040px; margin:30px auto; padding:36px 44px; background:white; border:1px solid var(--line); border-top:5px solid var(--accent); }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-size:clamp(1.8rem, 5vw, 2.5rem); letter-spacing:-.02em; line-height:1.18; }
+    h2 { font-size:1.16rem; margin-bottom:8px; line-height:1.35; }
+    h3 { font-size:.98rem; }
+    a { color:var(--accent); text-underline-offset:.18em; }
+    a:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+    .meta { margin-top:8px; color:var(--muted); font-size:.9rem; }
+    .lede { margin-top:16px; font-size:1.03rem; }
+    .metrics { display:grid; grid-template-columns:repeat(3, 1fr); margin:19px 0 0; padding:0; background:var(--wash); }
+    .metric { padding:12px 15px; }
+    .metric + .metric { border-left:1px solid var(--line); }
+    .metric dt { font-weight:650; font-size:.86rem; }
+    .metric dd { margin:2px 0 0; }
+    .metric strong { font-size:1.40rem; color:var(--accent); font-variant-numeric:tabular-nums; }
+    .metric small { display:block; color:var(--muted); line-height:1.4; }
+    section { margin-top:22px; }
+    .findings { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:24px; }
+    .findings > div + div { border-left:1px solid var(--line); padding-left:22px; }
+    .observations { padding:0; margin:0; list-style:none; }
+    .observations li { margin:7px 0; }
+    .evidence-link { display:inline-block; white-space:nowrap; margin-left:.4em; font:600 .77em/1.4 Consolas, monospace; }
+    table { border-collapse:collapse; width:100%; font-size:.90rem; }
+    th,td { text-align:left; padding:3px 6px; border-bottom:1px solid var(--line); }
+    th[scope=col] { color:var(--muted); }
+    td:nth-child(n+2),th:nth-child(n+2)[scope=col] { text-align:right; font-variant-numeric:tabular-nums; }
+    .note { font-size:.83rem; color:var(--muted); margin-top:5px; }
+    .scope { display:grid; grid-template-columns:1fr 1fr; gap:24px; border-top:1px solid var(--line); padding-top:16px; }
+    .scope p + p { margin-top:6px; }
+    .scope ul { margin:0; padding-left:1.2em; }
+    .scope li + li { margin-top:5px; }
+    .sources { border-top:1px solid var(--line); padding-top:13px; }
+    .sources p { font-size:.86rem; color:var(--muted); }
+    .sources p a + a { margin-left:1.2em; }
+    .records { margin-top:10px; }
+    details { border-top:1px solid var(--line); padding:7px 2px; scroll-margin-top:12px; }
+    details:target { background:var(--wash); }
+    summary { cursor:pointer; color:var(--accent); }
+    summary code { margin-right:12px; }
+    .record-body { font-size:.88rem; padding:8px 12px 3px; overflow-wrap:anywhere; }
+    .record-body p + p { margin-top:5px; }
+    blockquote { border-left:3px solid var(--line); margin:8px 0; padding:0 0 0 12px; }
+    .record-body ul { margin-top:4px; }
+    @media (max-width:680px) {
+      main { margin:0; padding:24px 16px; border-right:0; border-left:0; }
+      .findings,.scope { grid-template-columns:1fr; gap:15px; }
+      .findings > div + div { border-left:0; border-top:1px solid var(--line); padding:13px 0 0; }
+      .metric { padding:10px 7px; }
+      .metric strong { font-size:1.12rem; }
+    }
+    @media print {
+      @page { size:A4; margin:13mm; }
+      body { background:white; font-size:11pt; line-height:1.38; }
+      main { margin:0; padding:0; max-width:none; border:0; }
+      h1 { font-size:24pt; }
+      section { margin-top:14px; break-inside:avoid; }
+      .metrics { margin-top:13px; }
+      .metric { padding:7px 8px; }
+      .findings { grid-template-columns:3fr 2fr; gap:14px; }
+      .findings > div + div { border-top:0; border-left:1px solid var(--line); padding:0 0 0 13px; }
+      .scope { grid-template-columns:1fr 1fr; gap:14px; }
+      .records { display:none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>F5-TTS 后续引用核查</h1>
+    <p class="meta">俞凯参与署名的代表作 · ACL 2025 · <a href="$anchor_url">论文原文入口</a></p>
+    <p class="lede">本次复核共确认 <strong>$positive_count 条正向证据</strong>。EPSS 在推理设置中沿用了 F5-TTS 的 sway sampling 和生成时长估计，两者分别记录。$positive_link</p>
+  </header>
+
+  <dl class="metrics" aria-label="覆盖统计">
+    $metrics
+  </dl>
+  <p class="note">一条记录对应一个正文标记、语义对象与用途。$mapping_summary <a href="marker-mapping.jsonl">逐处命中与记录映射</a></p>
+
+  <section class="findings" aria-label="核查发现与引用性质">
+    <div>
+      <h2>核查发现</h2>
+      <ul class="observations">$observations</ul>
+    </div>
+    <div>
+      <h2>性质分布</h2>
+      <table><thead><tr><th scope="col">性质</th><th scope="col">计数</th><th scope="col">占比</th></tr></thead>
+        <tbody>$distribution</tbody></table>
+      <p class="note">分母为 $main_count 条主证据。单条可有多个标签，各项占比可重叠。</p>
+    </div>
+  </section>
+
+  <section class="scope" aria-label="排除说明和未知事项">
+    <div>
+      <h2>排除说明</h2>
+      <p>EPSS 的 <code>[11]</code> 指向 F5-TTS，原句说的是复现的 E2 TTS。该条归属为 <code>AMBIGUOUS</code>，排除出主证据及正向计数。$exception_link</p>
+      <p>本次核查的 4 篇中，在已定位并核验的记录里，未发现除此之外符合正向口径的证据。</p>
+    </div>
+    <div>
+      <h2>未知事项</h2>
+      <ul>
+        <li>B01（SIMB）初版补核附录 A.3，粒度复核补读 B.1。其他语境的用途仍需逐条核查。$b_link</li>
+        <li>4 篇样本为人工挑选，不能代表 Semantic Scholar 锚点记录中 $indexed_citations 篇被引的整体分布。</li>
+        <li>C02 的公开全文本次未取得，引用用途未知。<a href="#C02-IEEE-SVR">查看获取记录</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sources" aria-labelledby="sources-title">
+    <h2 id="sources-title">证据回查</h2>
+    <p><a href="evidence.jsonl">结构化证据表</a><a href="coverage.json">覆盖统计</a><a href="$paragraphs_url">段落快照</a></p>
+    <div class="records">$records</div>
+  </section>
+</main>
+<script>
+  function showEvidence() {
+    const record = document.getElementById(location.hash.slice(1));
+    if (record instanceof HTMLDetailsElement) {
+      record.open = true;
+      requestAnimationFrame(() => record.scrollIntoView({ block: 'start' }));
+    }
+  }
+  window.addEventListener('hashchange', showEvidence);
+  showEvidence();
+</script>
+</body>
+</html>

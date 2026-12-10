@@ -1,0 +1,46 @@
+{
+  "teacher": {
+    "name": "俞凯",
+    "institution": "上海交通大学",
+    "openalex_id": "A5043098653"
+  },
+  "scope": {
+    "representative_years": [
+      2021,
+      2021
+    ],
+    "representative_count": 1,
+    "citations_per_work": 3,
+    "citing_from": "2023-02-09",
+    "citing_to": "2023-03-12",
+    "representative_ids": [
+      "W3175488485"
+    ]
+  },
+  "sources": {
+    "citation_indexes": [
+      "openalex"
+    ],
+    "fulltext_routes": [
+      "ACL",
+      "AAAI",
+      "ISCA",
+      "OTHER_PDF",
+      "arXiv",
+      "OA_LANDING"
+    ],
+    "reuse_existing_pdfs": false
+  },
+  "budget": {
+    "max_http_requests": 60,
+    "max_http_requests_by_host": {},
+    "max_model_calls": 30,
+    "max_model_tokens": 70000,
+    "max_model_estimated_usd": 0.05,
+    "host_min_interval_seconds": {
+      "api.openalex.org": 1.15,
+      "api.semanticscholar.org": 1.3,
+      "arxiv.org": 1.25
+    }
+  }
+}
