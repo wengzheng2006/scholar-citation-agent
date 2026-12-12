@@ -226,7 +226,7 @@ def build(output, observations, work, rules_path, *, previous_reviews=None, exis
         review_path.write_bytes(previous_reviews.read_bytes() if previous_reviews else b"")
     reviews = read_jsonl(review_path)
     linked_path = work / "evidence-table.jsonl"
-    linked = read_jsonl(linked_path) if linked_path.is_file() else []
+    linked = read_jsonl(linked_path) if not positive_only and linked_path.is_file() else []
     directed_ids = set()
     if (work / "discovery/evidence-table.jsonl").is_file():
         from .positive_discovery import discovery_records
@@ -236,12 +236,7 @@ def build(output, observations, work, rules_path, *, previous_reviews=None, exis
                 directed_ids.add(record["id"])
                 linked.append(record)
     if positive_only:
-        from .positive_discovery import sample_selection_scope
-
-        sample_scope = sample_selection_scope(work)
-        linked = [record for record in linked if is_confirmed_positive(record)
-                  and (record["id"] in directed_ids or sample_scope is None
-                       or (record["anchor_key"], record["work_id"]) in sample_scope)]
+        linked = [record for record in linked if record["id"] in directed_ids and is_confirmed_positive(record)]
         leads = defaultdict(set)
         for record in linked:
             leads[record["anchor_key"], record["work_id"]].add(record["id"])

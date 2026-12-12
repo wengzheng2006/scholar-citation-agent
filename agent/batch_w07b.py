@@ -1,4 +1,4 @@
-"""Sample by citation age and replay automatic rechecks on the original W-07 batch."""
+"""Parse full texts and recheck previously archived PDFs."""
 
 import argparse
 import hashlib
@@ -15,7 +15,6 @@ from .parse.attribution import attribute
 from .parse.bibliography import extract
 from .parse.recheck import review_hit
 from .smoke_w03 import write_json
-from .stratified_sampling import sample
 
 
 def parse(path, anchor, *, recover_appendix=False, classify_scope=True):
@@ -98,24 +97,3 @@ def recheck(anchors, runs, output, original, *, offline):
         "mark_resolutions": dict(Counter(d["reason"] for d in decisions if d["after"] == "ATTRIBUTED")),
         "appendix_regression_resolved": sum(d["reason"] == "APPENDIX_DISAMBIGUATES" for d in regression)})
     print("Original batch", dict(before), "->", dict(after))
-
-
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--runs", type=Path, default=Path("runs"))
-    cli.add_argument("--output", type=Path, default=Path("runs/W-07b"))
-    cli.add_argument("--mode", choices=("sample", "recheck", "both"), default="both")
-    cli.add_argument("--as-of", default="2026-12-08")
-    cli.add_argument("--per-anchor", type=int, choices=range(1, 31), default=5)
-    cli.add_argument("--offline-versions", action="store_true", help="Use only the frozen alternate PDF results")
-    args = cli.parse_args()
-    anchors = read_json(args.runs / "W-06/representatives.json")["selected"]
-    original = args.runs / "W-07"
-    if args.mode != "recheck":
-        sample(anchors, args.output, original, count=args.per_anchor, as_of=args.as_of)
-    if args.mode != "sample":
-        recheck(anchors, args.runs, args.output, original, offline=args.offline_versions)
-
-
-if __name__ == "__main__":
-    main()

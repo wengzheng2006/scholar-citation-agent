@@ -72,7 +72,7 @@ def build(runs, work, sources, budget):
     archived = runs / "W-06/representatives.json"
     frozen = {doi_value(row.get("doi")): row for row in read_json(archived)["selected"] if row.get("doi")} if archived.is_file() else {}
     index = {row["id"]: row for page in (work / "index").glob("teacher-works-*.json") for row in read_json(page)["results"]}
-    client = FetchClient(work / "http-cache", work / "fetch-ledger.jsonl", timeout=13, max_attempts=1,
+    client = FetchClient(work / "http-cache", work / "fetch-ledger.jsonl", shared=True, timeout=13, max_attempts=1,
                          host_intervals=budget.intervals({"arxiv.org": 1.25}) if budget else None, budget=budget)
     classifier = CitationClassifier(work / "api-ledger.jsonl", cache=work / "model-cache", prompt_path=PROMPT,
                                     input_validator=lambda item: None, decoder=decode, budget=budget)

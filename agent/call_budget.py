@@ -44,6 +44,7 @@ class CallBudget:
         self.path = path
         self.rules = rules
         self.lock = Lock()
+        self.blocked = None
         self.usage = {"http_requests": 0, "http_by_host": {}, "model_calls": 0,
                       "model_reported_tokens": 0, "model_estimated_usd": 0,
                       "model_calls_with_usage": 0}
@@ -72,7 +73,7 @@ class CallBudget:
                     self.add_model_usage(row.get("usage"), row.get("estimate_peak_usd"))
 
     def save(self, paused=None):
-        data = {"limits": self.rules, "usage": self.usage, "paused": paused}
+        data = {"limits": self.rules, "usage": self.usage, "paused": paused or self.blocked}
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         for retry in range(5):
@@ -86,11 +87,17 @@ class CallBudget:
 
     def check(self, name, used, limit, *, host=None):
         if limit is not None and used >= limit:
-            self.save({"limit": name, "host": host, "used": used, "maximum": limit})
+            self.blocked = {"limit": name, "host": host, "used": used, "maximum": limit}
+            self.save(self.blocked)
             label = f"{name}.{host}" if host else name
             raise BudgetExceeded(f"已达到调用预算 {label}（{used}/{limit}）。调整配置中的 budget 后可用同一输出目录续跑。")
 
+    def check_pause(self):
+        if self.path.parent.name == "output" and (self.path.parent.parent / "pause").exists():
+            raise BudgetExceeded("用户已请求暂停，已保留检查点。")
+
     def before_http(self, host):
+        self.check_pause()
         with self.lock:
             by_host = self.usage["http_by_host"]
             calls = by_host.get(host, 0)
@@ -102,6 +109,7 @@ class CallBudget:
             self.save()
 
     def before_model(self):
+        self.check_pause()
         with self.lock:
             for limit, key in (("max_model_calls", "model_calls"), ("max_model_tokens", "model_reported_tokens"),
                                ("max_model_estimated_usd", "model_estimated_usd")):

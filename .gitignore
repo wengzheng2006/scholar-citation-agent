@@ -7,6 +7,9 @@ __pycache__/
 .pytest_cache/
 /pytest-cache-files-*/
 
+/frontend/node_modules/
+/frontend/dist/
+/investigations/
 /runs/
 /runs-*/
 /tmp/
@@ -39,3 +42,5 @@ __pycache__/
 /data/prominence/nobel-chemistry-2024-20261210.json
 /data/prominence/nobel-physics-2024-20261210.json
 /data/prominence/turing-nsf-1966-2025-20261210.json
+
+.scholar-cache/

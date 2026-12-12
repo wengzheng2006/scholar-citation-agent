@@ -75,16 +75,19 @@ def decode_profile(raw, item):
 class Papers:
     def __init__(self, work, linked):
         self.work = work
-        self.pdfs, self.evidence = {}, {}
+        self.pdfs, self.evidence, self.structured = {}, {}, {}
         path = work / "selection.json"
         self.titles = {r["key"]: r.get("anchor", {}).get("title") for r in
                        (read_json(path)["representatives"] if path.is_file() else [])}
         for folder in (work, work / "discovery"):
             path = folder / "acquisition.json"
             for row in read_json(path) if path.is_file() else []:
+                pair = (row.get("anchor_key"), row["work"]["id"].split("/")[-1])
                 meta = row["fulltext"]
-                if meta["status"] == "FULLTEXT":
-                    self.pdfs[row["work"]["id"].split("/")[-1]] = (folder / meta["path"], meta["sha256"])
+                if meta["status"] == "FULLTEXT" and meta.get("format") in ("XML", "HTML"):
+                    self.structured[pair] = (folder / meta["path"], meta["sha256"], meta["format"])
+                elif meta["status"] == "FULLTEXT":
+                    self.pdfs[pair] = (folder / meta["path"], meta["sha256"])
         for r in linked:
             if is_confirmed_positive(r):
                 self.evidence.setdefault((r["anchor_key"], r["work_id"]), []).append(r)
@@ -118,6 +121,15 @@ class Papers:
                 pages.append((n + 1, head))
             return pages
 
+    @staticmethod
+    @lru_cache(maxsize=128)
+    def structured_front(path, digest, kind, stamp):
+        from .structured import byline
+        body = path.read_bytes()
+        if hashlib.sha256(body).hexdigest() != digest:
+            raise ValueError("AUTHOR_TEXT_HASH_MISMATCH")
+        return byline(body, kind)
+
     def describe(self, paper):
         pid = paper["paper_id"]
         data = {k: paper.get(k) for k in ("name", "raw_name", "title", "openalex_id", "orcid", "s2_author_id",
@@ -138,14 +150,25 @@ class Papers:
                                          paper.get("orcid"), paper.get("openalex_id"), paper.get("s2_author_id")]))
         snapshot = {"reference": path.relative_to(self.work.parent).as_posix(), "text": text,
                     "author_position": paper["position"]}
-        if pid in self.pdfs:
-            file, digest = self.pdfs[pid]
+        # The same paper can require different versions for different target references.
+        pair = (paper["anchor"], pid)
+        if pair not in self.pdfs and pair not in self.structured:
+            pair = (None, pid)  # Legacy manifests did not always include an anchor.
+        if pair in self.pdfs:
+            file, digest = self.pdfs[pair]
             pages = self.front(file, digest, file.stat().st_mtime_ns)
             data["front"] = [s for _, s in pages if s]
             if data["front"]:
                 text = "\n".join(data["front"])
                 snapshot.update(reference=file.relative_to(self.work.parent).as_posix(), text=text, sha256=digest,
                                 page=1, authorship_reference=snapshot["reference"])
+        elif pair in self.structured:
+            file, digest, kind = self.structured[pair]
+            front = self.structured_front(file, digest, kind, file.stat().st_mtime_ns)
+            if front:
+                data["front"] = [front]
+                snapshot["byline_reference"] = file.relative_to(self.work.parent).as_posix()
+                snapshot["byline_sha256"] = digest
         return data, {"url": paper["url"], "snapshot": snapshot, "quote": text, "captured_on": None}
 
 

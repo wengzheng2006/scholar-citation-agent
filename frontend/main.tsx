@@ -1,0 +1,112 @@
+import React,{useEffect,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {BookOpen,ArrowUpRight,History,Plus,ChevronRight,Check,Play,Pause,FileText,ArrowLeft,Download,Network} from 'lucide-react'
+import './style.css'
+
+const stages=['选篇与索引','定向检索','声望核验','生成报告']
+const labels:Record<string,string>={running:'调查中',created:'待启动',ready:'待继续',paused:'已暂停',failed:'需检查',completed:'已完成',pausing:'暂停中',interrupted:'已中断',leadership:'作者角色优先',citations:'被引次数优先',yes:'开启',no:'关闭'}
+const titles=['学者与身份线索','时间与代表作','文献来源与核查','调用预算','关注方向与问题']
+const bounds=[0,6,12,18,22,25]
+const api='/api/tasks'
+async function request(url:string, body?:any){
+ const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Investigation':'local'},body:JSON.stringify(body)}:{})
+ const data=await r.json()
+ if(!r.ok) throw Error(data.detail)
+ return data
+}
+function App(){
+ const [form,F]=useState<any>(),[values,V]=useState<Record<string,string>>({}),[page,P]=useState('new'),[jobs,J]=useState<any[]>([]),[job,T]=useState<any>(),[error,E]=useState(''),[busy,B]=useState(false),[limits,L]=useState<Record<string,string>>({})
+ const [proofs,Proofs]=useState<Record<string,any>>({})
+ const open=(t:any)=>{T(t);L({});P('detail');E('')}
+ useEffect(()=>{request('/api/form').then(f=>{F(f);V(f.values)}).catch(e=>E(e.message))},[])
+ useEffect(()=>{
+   if(page==='detail'&&job){
+     const s=new EventSource(api+'/'+job.id+'/events')
+     s.onmessage=e=>T(JSON.parse(e.data))
+     return ()=>s.close()
+   }
+   const refresh=()=>request(api).then(J).catch(e=>E(e.message))
+   refresh()
+   const id=setInterval(refresh,8000)
+   return ()=>clearInterval(id)
+ },[page,job?.id])
+ async function act(action:string){
+   B(true);E('')
+   try{
+     let t=job
+     if(action==='create'){t=await request(api,values);open(t);return}
+     open(await request(api+'/'+t.id+'/'+action,action==='start'?limits:{}))
+   }catch(e:any){E(e.message)}finally{B(false)}
+ }
+ const count=values['scope.representative_ids']?.split(/[,，]/).filter(Boolean).length||Number(values['scope.representative_count'])
+ const active=job?.status==='running'||job?.status==='pausing'
+ const base='/files/'+job?.id+'/W-11/'
+ const done=job?.status==='completed'
+ const selection:any[]=Object.values(job?.selected||{})
+ const selected=selection.flatMap(x=>x.selected)
+ useEffect(()=>{
+   Proofs({})
+   if(page!=="detail"||!done)return
+   const controller=new AbortController()
+   fetch(base+"evidence-appendix.jsonl",{signal:controller.signal}).then(r=>r.text()).then(text=>{
+     const rows=text.trim().split("\n").filter(Boolean).map(line=>JSON.parse(line))
+     Proofs(Object.fromEntries(rows.map(r=>[r.id,r])))
+   }).catch(e=>{if(e.name!=="AbortError")E("无法加载证据附录")})
+   return ()=>controller.abort()
+ },[page,base,done])
+ function reuse(){
+   const inputs={...form.values}
+   for(const [key] of form.fields){
+     const [section,field]=key.split(".")
+     const v=job.config[section]?.[field]
+     if(v!==undefined) inputs[key]=Array.isArray(v)?v.join(", "):typeof v==="boolean"?(v?"yes":"no"):String(v)
+   }
+   V(inputs);P("new");E("")
+ }
+ return <><header><div><strong><Network/> 引文调查</strong><nav>
+ <button className={page==='new'?'on':''} onClick={()=>{P('new');E('')}}><Plus/>新建调查</button>
+ <button className={page!=='new'?'on':''} onClick={()=>{P('history');E('')}}><History/>调查记录</button></nav>
+ <small><i/> 本地工作台</small></div></header>
+ <main><div className="intro"><div><b> SCHOLAR CITATION　 /　 俞凯</b>
+ <h1>{page==='new'?'新建引用调查':page==='history'?'调查记录':done?'调查结果':'调查进度'}</h1>
+ <p>{page==='new'?'选定代表作，追踪后续论文中有原文支持的采用、扩展、肯定与资源复用。':page==='history'?'查看已保存的配置、运行进度和证据报告。':job.id}</p></div>
+ {page==='detail'&&<button onClick={()=>P('history')}><ArrowLeft/>返回记录</button>}</div>
+ {error&&page!=="new"&&<p role="alert">{error}</p>}
+ {page==='new'&&form&&<form onSubmit={e=>{e.preventDefault();act('create')}}>
+ <section>{titles.map((title,i)=><details key={title} open={i<2}>
+ <summary><em>0{i+1}</em>{title}<small>{i===4?'可选':i===3?'USD '+values['budget.max_model_estimated_usd']:''}</small><ChevronRight/></summary>
+ <article>{form.fields.slice(bounds[i],bounds[i+1]).map(([key,label,kind]:string[])=>{
+ const props={value:values[key],onChange:(e:any)=>V({...values,[key]:e.target.value})}
+ return <label key={key} className={kind==='list'||key==='focus.question'?'wide':''}>{label}
+ {kind.includes('|')?<select {...props}>{kind.split('|').map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>:key==='focus.question'?<textarea {...props} placeholder="希望从引用原文中了解什么？"/>:<input {...props} placeholder={kind==='list'?'多项用逗号分隔':'选填'} type={kind==='date'?'date':['int','float'].includes(kind)?'number':'text'} min={kind==='int'&&!key.startsWith('budget')?1:0} step={kind==='float'?'any':1}/>}</label>})}
+ <small className="wide">{['固定核对俞凯的 OpenAlex 身份。主页仅留档，ORCID 和 Semantic Scholar ID 将交叉核对。','年份用逗号分隔。指定作品后按 ID 列表确定数量。','索引可填 openalex、semantic_scholar。仅初筛正向的候选进入全文核查。','预算按任务累计，费用为模型预估值。','在同档候选中优先考虑相关用途，所有证据执行相同核验标准。'][i]}</small></article></details>)}</section>
+ <aside><div className="head"><BookOpen/> 调查摘要</div><h2>{values['teacher.name']}</h2><p>{values['teacher.institution']}</p>
+ <dl><dt>代表作年份</dt><dd>{values['scope.representative_years'].replace(/[,，] */,' – ')}</dd><dt>代表作</dt><dd>{count} 篇</dd><dt>每篇正向目标</dt><dd>{values['positive_discovery.target_per_work']} 篇</dd><dt>总目标</dt><dd>{count*Number(values['positive_discovery.target_per_work'])} 个引用关系</dd><dt>预估费用上限</dt><dd>＄{values['budget.max_model_estimated_usd']}</dd></dl>
+ {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>保存并确认配置 <ChevronRight/></button><small>保存后可启动调查，当前不消耗预算。</small></aside></form>}
+ {page==='history'&&<section>{jobs.map(t=><button className="row" key={t.id} onClick={()=>open(t)}><FileText/><span>{t.works[0]?.anchor.title||'俞凯 · 引用调查'}<small>{t.id}</small></span><b>{labels[t.status]}</b><ChevronRight/></button>)}{!jobs.length&&<aside>暂无调查记录</aside>}</section>}
+ {page==='detail'&&job&&<div className="grid"><section>
+ <details open><summary><i/>{labels[job.status]}<ChevronRight/></summary>
+ <div className="steps">{stages.map((s,i)=><span key={s} className={job.completed.length>i?'ok':i===job.completed.length?'now':''}>{job.completed.length>i?<Check/>:i+1} {s}</span>)}</div>
+ {job.progress?.message&&<p className="note">{job.progress.message}</p>}
+ {job.message&&<p role="alert">{job.message}</p>}
+ {!job.works.length&&<p className="note">{active?'正在核对学者与论文索引，请稍候。':'启动后将联网核对学者身份并选择代表作。'}</p>}
+ {job.works.map((w:any)=>{
+ const c=job.coverage[w.key],s=job.selected[w.key]
+ return <div className="work" key={w.key}><b>{w.publication_date.slice(0,4)} · {w.role}</b><h3>{w.anchor.title}</h3>
+ {job.contexts?.[w.key]&&<small>语境索引 {job.contexts[w.key].retrieved} 条 {job.contexts[w.key].status!=="COMPLETE"&&" · 来源覆盖不完整"}</small>}
+ {c&&<><progress value={s?s.selected.length:c.positive_papers} max={c.target_positive_papers}/><p>初筛通过 {c.fragment_screening.FRAGMENT_POSITIVE||0}　取得全文 {c.fulltexts}　确认正向 {c.positive_papers} / {c.target_positive_papers}</p>
+ {c.stop_reason==='CANDIDATES_EXHAUSTED'&&<small>候选已查完，距目标还差 {s?.shortfall??c.target_positive_papers-c.positive_papers} 篇</small>}</>}
+ {s?.selected.map((r:any)=><details className="citation" key={r.paper_id}><summary className="paper"><em>{r.level}</em><span>{r.title}<small>{proofs[r.evidence_ids[0]]?.details?.teacher_openalex_id?"俞凯共同署名 · ":""}{r.evidence_ids.length} 条原文证据</small></span><ChevronRight/></summary>
+ {r.evidence_ids.map((id:string)=>{const row=proofs[id];return row&&<div className="quote" key={id}><b>{row.nature.join(" · ")}</b><blockquote>{row.quote}</blockquote><small>{row.display_location}</small>
+ <a target="_blank" href={base+"report.html#ev-"+id}>核对原文、署名与荣誉 <ArrowUpRight/></a></div>})}</details>)}</div>})}
+ </details>
+ {done&&<details open><summary>最终声望等级 · 按入选关系统计</summary><article>{['S','A','B','C','U'].map(l=><div className="wide grade" key={l}>{l}<progress max={selected.length||1} value={selected.filter(r=>r.level===l).length}/>{selected.filter(r=>r.level===l).length}</div>)}<small className="wide">C 为指标线索，U 为待核。</small></article></details>}
+ </section><aside><div className="head">累计用量</div><dl>{[['HTTP 请求','http_requests'],['模型调用','model_calls'],['Token','model_reported_tokens'],['费用（美元）','model_estimated_usd']].map(([name,key])=><React.Fragment key={key}><dt>{name}</dt><dd>{Number((job.budget.usage?.[key]||0).toFixed(4))}</dd></React.Fragment>)}</dl>
+ {done?<><a className="primary" target="_blank" href={base+'report.html'}>查看完整报告 <ArrowUpRight/></a><a href={base+'evidence-appendix.csv'} download><Download/> 下载证据 CSV</a></>:active?<button disabled={busy||job.status==='pausing'} onClick={()=>act('pause')}><Pause/>请求暂停</button>:<>
+ {form?.fields.slice(18,22).map(([k,label]:string[])=>{const key=k.split('.')[1];return <label key={k}>{label}<input type="number" min="0" value={limits[key]??job.config.budget[key]} onChange={e=>L({...limits,[key]:e.target.value})}/></label>})}
+ <button className="primary" disabled={busy} onClick={()=>act('start')}><Play/>{job.status==='created'?'联网启动调查':'继续调查'}</button></>}
+ <button onClick={reuse}><Plus/>复用表单设置</button>
+ <details><summary>查看配置<ChevronRight/></summary><pre>{JSON.stringify(job.config,null,2)}</pre></details></aside></div>}
+ </main></>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

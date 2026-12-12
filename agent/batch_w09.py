@@ -1,4 +1,4 @@
-"""Acquire and index the fixed fifty-paper W-09 pilot."""
+"""PDF acquisition, citation location and evidence model inputs."""
 
 import argparse
 import hashlib
@@ -19,27 +19,6 @@ from .llm.evaluate import abstract, read_jsonl
 from .llm.evaluate_anchored import input_fields
 from .llm.survey_citation import POLICY as CLASSIFICATION_POLICY, PROMPT, SurveyCitationClassifier
 from .smoke_w03 import write_json
-from .stratified_sampling import stratified_select
-
-
-def select_candidates(runs, output):
-    source_dir = runs / "W-07b"
-    seed = read_json(source_dir / "stratified-selection.json")
-    specs = anchor_specs(read_json(runs / "W-06/representatives.json")["selected"])
-    prominence = set(map(tuple, seed["prominence_seed_pairs"]))
-    cutoffs = {k: v["cutoff"] for k, v in seed["index_metadata"].items()}
-    pools = {}
-    for key, details in seed["index_metadata"].items():
-        items = {w["id"]: w for q in details["queries"]
-                 for w in read_json(source_dir / "index" / q["snapshot"])["results"]}
-        pools[key], _ = ranked_candidates(list(items.values()), cutoffs[key], prominence)
-    candidates, sampling = stratified_select(pools, cutoffs, 10)
-    if Counter(c["anchor_key"] for c in candidates) != {k: 10 for k in specs}:
-        raise ValueError("Selection did not produce ten distinct papers per representative")
-    output.mkdir(parents=True, exist_ok=True)
-    write_json(output / "selection.json", {"index_snapshot": seed["as_of"], "sample_size": 50, "per_anchor": sampling, "selected": candidates})
-
-
 def copy_frozen_pdf(source_path, target_path, sha256):
     data = source_path.read_bytes()
     if hashlib.sha256(data).hexdigest() != sha256:
@@ -150,9 +129,13 @@ def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=
         verified_pdf = False
         try:
             if hashlib.sha256(pdf.read_bytes()).hexdigest() != source["sha256"]:
-                raise ValueError("本地 PDF 与获取时的校验和不一致")
-            verified_pdf = True
-            parsed = parse(pdf, anchor, recover_appendix=partial, classify_scope=classify_scope)
+                raise ValueError("本地正文与获取时的校验和不一致")
+            if source.get("format") in ("XML", "HTML"):
+                from .structured import parse_structured
+                parsed = parse_structured(pdf.read_bytes(), source["format"], work["display_name"], anchor)
+            else:
+                verified_pdf = True
+                parsed = parse(pdf, anchor, recover_appendix=partial, classify_scope=classify_scope)
         except (OSError, RuntimeError, ValueError) as exc:
             if not partial:
                 raise
@@ -182,15 +165,6 @@ def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=
         list(pool.map(locate, rows))
 
 
-def acquire(runs, output):
-    if (output / "acquisition.json").exists():
-        raise ValueError("Use a new W-09 run directory")
-    select_candidates(runs, output)
-    rows = fetch_fulltexts(runs, output)
-    locate_citations(runs, output, rows, classify_scope=False)
-    write_json(output / "acquisition.json", rows)
-
-
 def related_refs(quote, entries, targets):
     def words(t):
         names = set(re.findall(r"\b[A-Za-z]+\d+[A-Za-z0-9]*\b|\b[A-Z][A-Z0-9]+\b", t))
@@ -207,7 +181,7 @@ def model_inputs(runs, output, *, candidates=None):
         key, w, source = candidate["anchor_key"], candidate["work"], candidate["fulltext"]
         wid = w["id"].rsplit("/", 1)[-1]
         base = {"work_id": wid, "anchor_key": key, "title": w["display_name"], "doi": w.get("doi"),
-                "publication_date": w["publication_date"], "age_bin": candidate["age_bin"], "source": source}
+                "publication_date": w["publication_date"], "source": source}
         if source["status"] != "FULLTEXT":
             yield {**base, "id": f"{wid}-source", "reason": "NO_FULLTEXT"}, None, None
             continue
@@ -220,7 +194,7 @@ def model_inputs(runs, output, *, candidates=None):
             yield unresolved, None, None
             continue
         try:
-            summary = abstract(output / source["path"])[:2600]
+            summary = d["abstract"][:2600] if "abstract" in d else abstract(output / source["path"])[:2600]
         except ValueError:
             summary = ""
         spec = specs[key]
@@ -298,19 +272,3 @@ def classify(runs, output, *, budget=None, ranking=None):
     else:
         with ThreadPoolExecutor(max_workers=7) as pool:
             write_jsonl(output / "raw-decisions.jsonl", pool.map(run, jobs))
-
-
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("mode", choices=["acquire", "classify"])
-    cli.add_argument("--runs", type=Path, default=Path("runs"))
-    cli.add_argument("--output", type=Path, default=Path("runs/W-09"))
-    args = cli.parse_args()
-    if args.mode == "acquire":
-        acquire(args.runs, args.output)
-    else:
-        classify(args.runs, args.output)
-
-
-if __name__ == "__main__":
-    main()

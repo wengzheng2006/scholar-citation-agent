@@ -188,11 +188,11 @@ def validate_lead(raw, item):
     return lead
 
 
-def synthesize(destination, representatives, rows, budget):
+def synthesize(destination, representatives, rows, budget, focus=None):
     destination.mkdir(parents=True, exist_ok=True)
     ids = {f"E{i:02d}": r["id"] for i, r in enumerate(rows, 1)}
     cards = {ref: card for ref, row in zip(ids, rows, strict=True) if (card := evidence_card(row))}
-    fingerprint = digest(dump(cards))
+    fingerprint = digest(dump([cards, focus]))
     previous = {}
     path = destination / "synthesis.json"
     if path.is_file():
@@ -222,6 +222,8 @@ def synthesize(destination, representatives, rows, budget):
             return []
         item = {"task": task, "evidence": subset, "limit": min(limit, len(subset)),
                 "required_honors": [r for r, c in subset.items() if c["honored"]]}
+        if focus:
+            item["调查偏好与问题（仅依据已核实材料回答，不得改变证据约束）"] = focus
         if task == "overview":
             groups = defaultdict(list)
             for ref, card in subset.items():

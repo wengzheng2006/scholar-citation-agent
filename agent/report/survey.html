@@ -57,12 +57,6 @@
 {% macro ratio(value) -%}
   {{ value.numerator }}/{{ value.denominator }}{% if value.rate is not none %}（{{ "%.1f"|format(value.rate * 100) }}%）{% endif %}
 {%- endmacro %}
-{% set paper_status = {
-  "POSITIVE": "已核实正向引用", "CHECKED_NON_POSITIVE": "已判定为非正向用途",
-  "NO_CONFIRMED_POSITIVE": "已定位正文，未确认正向引用",
-  "NO_FULLTEXT": "缺可核查全文，用途未知", "LOCATE_FAILED": "有全文，引用位置未核实",
-  "PURPOSE_UNKNOWN": "归属或用途仍待核", "OUTSIDE_SAMPLE": "样本外补充核验"
-} %}
 {% set index_status = {"COMPLETE": "完整返回", "PARTIAL": "部分返回", "TRUNCATED": "分页边界截断", "FAILED": "未取得", "OUTSIDE_SCOPE": "查询窗口不适用"} %}
 <body>
 <main>
@@ -77,24 +71,25 @@
 
   <section id="overview">
     <h2>摘要</h2>
+    {% if survey.focus %}<p>重点调查 {{ survey.focus.research_directions|default([])|join("、") }} {{ survey.focus.citation_types|default([])|join("、") }} {{ survey.focus.question }}</p>{% endif %}
     <div class="lead">
       {% if writing.lead %}<p><strong>{{ writing.lead.text.rstrip("。") }}</strong>{% for ref in writing.lead.refs %}{{ cite(writing.evidence_ids[ref]) }}{% endfor %}。</p>{% endif %}
       {% if writing.overview %}
         {% for work in representatives %}{{ narrative(writing.overview|selectattr("id", "in", work.overview_ids)|list, work) }}{% endfor %}
       {% elif survey.distinct_positive_papers %}<p>综合摘要未生成，已核实的正向引用见逐篇结果。</p>
       {% else %}<p>本次没有可用于综合分析的已核查正文证据。</p>{% endif %}
-      <p class="scope">分层抽取 {{ survey.sample_size }} 篇后续论文，{{ survey.distinct_positive_sample_papers }} 篇确认正向。未入选的 {{ survey.excluded_sample_papers }} 篇样本中，{{ survey.sample_paper_outcomes.get("CHECKED_NON_POSITIVE", 0) }} 篇已判为非正向。{% if survey.discovery %}另核查 {{ survey.discovery.selected_pairs }} 个样本外引用关系，定向检索确认 {{ survey.discovery.distinct_positive_papers }} 篇正向论文。{% endif %}合并版本后共 {{ survey.distinct_positive_papers }} 篇正向论文。{% if survey.positive_papers_with_teacher %}其中 {{ survey.positive_papers_with_teacher }} 篇有{{ survey.teacher.name }}本人署名。{% endif %}结论仅限实际核查材料，定向结果不用于估计总体占比。<a href="#coverage">查看统计口径</a></p>
+      <p class="scope">定向检索核查 {{ survey.discovery.selected_pairs }} 个引用关系。合并版本后共 {{ survey.distinct_positive_papers }} 篇正向论文。{% if survey.positive_papers_with_teacher %}其中 {{ survey.positive_papers_with_teacher }} 篇有{{ survey.teacher.name }}本人署名。{% endif %}结论仅限实际核查材料，定向结果不用于估计总体占比。<a href="#coverage">查看统计口径</a></p>
     </div>
   </section>
 
   <section id="selection">
     <h2>代表作筛选与调查边界</h2>
-    <p>代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% elif survey.representative_selection_policy == "openalex-leadership-tier-v1" %}OpenAlex 标为通讯作者、第一作者或末位作者的作品同列优先组。组内按被引数降序，同分时参考公开全文线索。表中保留索引署名，原文核实的通讯作者另附证据。{% else %}按 OpenAlex 的作者角色和被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
-    <p>后续论文须晚于对应原作，{% if survey.scope.citing_from %}出版日期在 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }} 之间{% else %}出版日期截至 {{ survey.scope.citing_to }}{% endif %}。按距原作发表的年限分层，每篇代表作最多抽 {{ survey.scope.citations_per_work }} 篇。按可识别的论文标识和版本合并独立支持篇数。</p>
+    <p>{% if survey.focus and survey.focus.research_directions and not survey.scope.representative_ids %}优先匹配题名及摘要中的关注词。{% endif %}代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% elif survey.representative_selection_policy == "openalex-leadership-tier-v1" %}OpenAlex 标为通讯作者、第一作者或末位作者的作品同列优先组。组内按被引数降序，同分时参考公开全文线索。表中保留索引署名，原文核实的通讯作者另附证据。{% else %}按 OpenAlex 被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
+    <p>后续论文须晚于对应原作，{% if survey.scope.citing_from %}出版日期在 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }} 之间{% else %}出版日期截至 {{ survey.scope.citing_to }}{% endif %}。按可识别的论文标识和版本合并独立支持篇数。</p>
     <div class="scroll"><table>
-      <thead><tr><th class="paper-title">代表作</th><th>年份</th><th>索引作者角色</th><th>索引被引数</th><th>抽样数</th><th>配额空缺</th></tr></thead>
+      <thead><tr><th class="paper-title">代表作</th><th>年份</th><th>索引作者角色</th><th>索引被引数</th><th>入选数</th><th>配额空缺</th></tr></thead>
       <tbody>{% for work in representatives %}
-        <tr><td><a href="#work-{{ work.key }}">{{ work.title }}</a> {{ cite(work.selection_id) }}</td><td>{{ work.publication_date[:4] }}</td><td>{{ work.role }}</td><td>{{ work.indexed_citations if work.indexed_citations is not none else "未记录" }}</td><td>{{ work.sampled }}</td><td>{{ work.sampling.unfilled_slots }}</td></tr>
+        <tr><td><a href="#work-{{ work.key }}">{{ work.title }}</a> {{ cite(work.selection_id) }}</td><td>{{ work.publication_date[:4] }}</td><td>{{ work.role }}</td><td>{{ work.indexed_citations if work.indexed_citations is not none else "未记录" }}</td><td>{{ work.articles|length }}</td><td>{{ survey.positive_selection[work.key].shortfall }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
   </section>
@@ -115,13 +110,13 @@
       <div class="analysis">{{ narrative(writing.analyses[work.key]) }}</div>
       {% elif work.articles %}<p>综合分析未生成，逐篇引用证据见下文。</p>
       {% else %}<p>本轮没有可供分析的正向引用证据。</p>{% endif %}
-      <p class="small">本节列出 {{ work.articles|length }} 篇具有已核实正向证据的后续论文。{% if work.discovery %}分层样本确认 {{ work.statuses.get("POSITIVE", 0) }} 篇，定向检索确认 {{ work.discovery.positive_papers }} 篇。{% endif %}{% if survey.positive_selection %}目标 {{ survey.positive_selection[work.key].target }} 篇，缺口 {{ survey.positive_selection[work.key].shortfall }} 篇。{% endif %}</p>
+      <p class="small">本节列出 {{ work.articles|length }} 篇具有已核实正向证据的后续论文。{% if work.discovery %}定向检索确认 {{ work.discovery.positive_papers }} 篇。{% endif %}{% if survey.positive_selection %}目标 {{ survey.positive_selection[work.key].target }} 篇，缺口 {{ survey.positive_selection[work.key].shortfall }} 篇。{% endif %}</p>
       {% for article in work.articles %}
       <article class="positive">
         <h4>{{ article.title }}</h4>
         {% if article.prominence_level is defined %}<p class="small">已核声望分级 {{ article.prominence_level }}{% if article.prominence_level == "U" %} · 待核{% elif article.prominence_level == "C" %} · 影响力指标{% endif %}</p>{% endif %}
         {% if article.all_records|selectattr("details.teacher_openalex_id", "defined")|list %}<p>原作者共同署名 · OpenAlex 署名含{{ survey.teacher.name }}本人。该文计入正向论文总数。</p>{% endif %}
-        <p class="small">{% if article.in_sample %}分层样本{% elif article.positives[0].line == "DIRECTED_DISCOVERY" %}定向检索 · 样本外{% else %}样本外补充核验{% endif %}</p>
+        <p class="small">定向正向引用检索</p>
         {% for finding in article.positives %}
           {% set authors = finding.prominence|default([])|selectattr("positive_supported")|list %}
           {% set binding = finding.details.method_binding|default({}) %}
@@ -144,8 +139,8 @@
         <thead><tr><th class="paper-title">后续论文</th><th>核查结果</th><th>引用性质</th><th>证据编号</th></tr></thead>
         <tbody>{% for article in work.articles %}
           {% set labels = article.all_records|map(attribute="nature")|sum(start=[])|select("in", positive_nature)|unique|list %}
-          <tr><td>{{ article.title }}{% if not article.in_sample %}<div class="small">样本外</div>{% endif %}</td>
-            <td>{{ paper_status[article.status] }}</td>
+          <tr><td>{{ article.title }}</td>
+            <td>已核实正向引用</td>
             <td>{% for label in labels %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% else %}未核实{% endfor %}</td>
             <td>{% for row in article.all_records %}{{ cite(row.id) }} {% endfor %}</td></tr>
         {% endfor %}</tbody>
@@ -158,20 +153,24 @@
   <section id="coverage">
     <h2>筛选过滤、适用条件与覆盖</h2>
     <p>正向统计依据有原文、引文标记、参考条目和位置的分类结果。同一篇论文的多个片段保留各自编号，独立支持篇数合并计算。共同作者头衔由身份来源核验，论文中的评价以该论文为主语。</p>
-    <p>正向影响包括方法采用、方法扩展、明确肯定和资源复用。单独使用数据、代码或模型资源只计资源复用。只有已核实正向证据的论文进入逐篇结果。非正向及未核实记录保留在原始核查数据和覆盖统计中。下表分母沿用原始样本。</p>
+    <p>正向影响包括方法采用、方法扩展、明确肯定和资源复用。单独使用数据、代码或模型资源只计资源复用。只有已核实正向证据的论文进入逐篇结果。非正向及未核实记录保留在原始核查数据和覆盖统计中。</p>
     <div class="scroll"><table>
-      <thead><tr><th>代表作</th><th>分层抽样</th><th>取得全文</th><th>定位正文</th>{% if survey.discovery %}<th>定向候选</th><th>定向全文</th><th>定向定位</th>{% endif %}</tr></thead>
-      <tbody>{% for work in representatives %}<tr><td>{{ work.anchor.aliases[0] if work.anchor.aliases else work.title }}</td><td>{{ work.sampled }}</td><td>{{ work.with_fulltext }}</td><td>{{ work.located }}</td>{% if work.discovery %}<td>{{ work.discovery.papers_selected }}</td><td>{{ work.discovery.fulltexts }}</td><td>{{ work.discovery.located }}</td>{% endif %}</tr>{% endfor %}</tbody>
-    </table></div>
-    <div class="scroll"><table>
-      <thead><tr><th>覆盖指标</th><th>分子 / 分母</th></tr></thead>
-      <tbody><tr><td>取得可核查全文 / 尝试取得全文的样本论文</td><td>{{ ratio(survey.fulltext_line.after_source_followup) }}</td></tr>
-      <tr><td>定位到引用正文 / 已取得全文的样本论文</td><td>{{ ratio(survey.semantic_line.final_location_of_acquired) }}</td></tr>
-      <tr><td>至少一处归属成立 / 已定位正文的样本论文</td><td>{{ ratio(survey.semantic_line.final_papers_with_at_least_one_attributed_context) }}</td></tr></tbody>
+      <thead><tr><th>代表作</th>{% if survey.discovery %}<th>进入全文核查</th><th>定向全文</th><th>定向定位</th>{% endif %}</tr></thead>
+      <tbody>{% for work in representatives %}<tr><td>{{ work.anchor.aliases[0] if work.anchor.aliases else work.title }}</td>{% if work.discovery %}<td>{{ work.discovery.papers_selected }}</td><td>{{ work.discovery.fulltexts }}</td><td>{{ work.discovery.located }}</td>{% endif %}</tr>{% endfor %}</tbody>
     </table></div>
     {% if survey.discovery %}
+    {% if representatives[0].discovery.by_format is defined %}
+    <p>按代表作分别统计正文获取结果。成功来源命中已计入正文缓存命中。<a href="../W-09/discovery/acquisition.json">单篇耗时和各来源尝试记录</a></p>
+    <div class="scroll"><table>
+      <thead><tr><th>代表作</th><th>XML</th><th>HTML</th><th>PDF</th><th>正文缓存命中</th><th>成功来源命中</th><th>单篇总时限超时</th></tr></thead>
+      <tbody>{% for work in representatives %}{% set d = work.discovery %}
+        <tr><td>{{ work.title }}</td>{% for fmt in ("XML", "HTML", "PDF") %}<td>{{ d.by_format.get(fmt, 0) }}</td>{% endfor %}
+        <td>{{ d.fulltext_cache_hits }}</td><td>{{ d.paper_source_hits }}</td><td>{{ d.paper_timeouts }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
     {% if survey.positive_selection %}
-    <p>{% if representatives[0].discovery.by_level is defined %}按 S、A、B、C、U 的声望线索分批核查。同级按引用相关性排序，高等级排查完仍未达到配额时才进入下一等级。已确认正向的分层样本在轮到其所在等级时计入目标。{% else %}每批按候选排名继续核查，分层样本中已确认正向的论文计入目标。{% endif %}附录标记最终入选状态。<a href="positive-selection.json">最终入选清单</a></p>
+    <p>按 S、A、B、C、U 暂定档位分批核查，同档优先处理相关论文。最终等级以声望核验为准。<a href="positive-selection.json">最终入选清单</a></p>
     <ul>{% for work in representatives %}{% set progress = work.discovery %}
       <li>《{{ work.title }}》核查 {{ progress.batches }} 批，确认 {{ progress.total_positive_papers }}/{{ progress.target_positive_papers }} 篇。{% if progress.stop_reason == "CANDIDATES_EXHAUSTED" and progress.fragment_screening is defined and not progress.backfill %}已查完通过初筛的候选{% else %}{{ {"QUOTA_REACHED": "达到配额", "CANDIDATES_EXHAUSTED": "已查完候选", "BUDGET_LIMIT": "达到调用预算", "BACKFILL_LIMIT": "达到回补上限"}[progress.stop_reason] }}{% endif %}。
       {% if progress.backfill %}<span class="small">回补核查 {{ progress.backfill.papers_selected }}/{{ progress.backfill.limit }} 篇，取得全文 {{ progress.backfill.fulltexts }} 篇，新增正向 {{ progress.backfill.positive_papers }} 篇。<a href="../W-09/discovery/backfill-queue.json">回补顺序</a></span>{% endif %}
@@ -179,7 +178,7 @@
     {% endfor %}</ul>
     {% endif %}
     {% if representatives[0].discovery.fragment_screening is defined %}
-    <p>大模型检查索引中每篇候选的全部可用引用片段。{% if representatives[0].discovery.fragment_quote_priority %}只有片段初筛为正向的候选才进入全文下载。全文核验优先阅读 PDF 中与初筛原句匹配的引文位置。{% else %}按该批存档规则优先查阅片段支持正向用途的论文。{% endif %}每轮最多核查三篇且不超过剩余篇数，全文确认后计入配额。<a href="../W-09/discovery/fragment-screening.jsonl">片段初筛记录</a> · <a href="../W-09/discovery/screened-queue.json">全文核查顺序</a></p>
+    <p>大模型检查索引中每篇候选的全部可用引用片段。{% if representatives[0].discovery.fragment_quote_priority %}只有片段初筛为正向的候选才进入全文下载。全文核验优先阅读正文中与初筛原句匹配的引文位置。{% else %}按该批存档规则优先查阅片段支持正向用途的论文。{% endif %}每轮最多核查三篇且不超过剩余篇数，全文确认后计入配额。<a href="../W-09/discovery/fragment-screening.jsonl">片段初筛记录</a> · <a href="../W-09/discovery/screened-queue.json">全文核查顺序</a></p>
     <ul>{% for work in representatives %}{% set counts = work.discovery.fragment_screening %}
       <li>《{{ work.title }}》初筛通过 {{ counts.get("FRAGMENT_POSITIVE", 0) }} 篇，缺语境 {{ counts.get("NO_CONTEXT", 0) }} 篇，片段用途待核 {{ counts.get("NEEDS_MORE_CONTEXT", 0) }} 篇，已判背景或其他非正向 {{ counts.get("BACKGROUND_ONLY", 0) + counts.get("NON_POSITIVE_IN_FRAGMENTS", 0) }} 篇{% if counts.get("SCREEN_FAILED", 0) or counts.get("BUDGET_LIMIT", 0) %}，初筛失败或达到预算 {{ counts.get("SCREEN_FAILED", 0) + counts.get("BUDGET_LIMIT", 0) }} 篇{% endif %}。</li>
     {% endfor %}</ul>
@@ -192,19 +191,11 @@
       {% if source and source.status != "COMPLETE" %}<p class="small">《{{ work.title }}》的 Semantic Scholar 引用语境索引覆盖不完整，取得 {{ source.retrieved }} 条记录。</p>{% endif %}
     {% endfor %}
     {% endif %}
-    {% if survey.sample_paper_outcomes %}
-    <p>样本论文结果{% for flag, count in survey.sample_paper_outcomes.items() %}{{ " · " if loop.first else "，" }}{{ paper_status[flag] }} {{ count }} 篇{% endfor %}。</p>
-    {% endif %}
-    {% if survey.classification is defined %}
-    <p>分层样本共 {{ survey.classification.records }} 条记录，大模型完成 {{ survey.classification.classified }} 条分类，{{ survey.classification.pending }} 条待核。<a href="../W-09/raw-decisions.jsonl">分类结果</a>{% if survey.classification.has_raw_responses %} · <a href="../W-09/model-raw.jsonl">模型原始输出</a>{% endif %} · <a href="../W-09/decision-summary.json">补查记录</a></p>
-    {% elif survey.review is defined and survey.review.automated_attempted is defined %}
-    <p>正文独立复核覆盖 {{ survey.review.automated_attempted }} 条记录，其中 {{ survey.review.automated_verified }} 条完成核验，{{ survey.review.pending_records }} 条待核。本次措辞筛查将 {{ survey.review.positive_language_screened }} 条记录列入复核。<a href="../W-09/auto-review.jsonl">独立复核记录</a></p>
-    {% endif %}
     {% if survey.representative_sources %}
     <p>原作贡献已从 PDF 定位 {{ survey.representative_sources.values()|selectattr("status", "equalto", "SOURCE_TEXT")|list|length }} 篇，自动核查范围 {{ survey.representative_sources|length }} 篇。<a href="../W-09/representative-source-status.json">原作来源记录</a></p>
     {% endif %}
     {% if survey.sources %}
-    <p>分层抽样使用的引用索引为 {{ survey.sources.citation_indexes|join("、") }}，全文路线为 {{ survey.sources.fulltext_routes|join(" → ") or "关闭自动取全文" }}。</p>
+    <p>定向检索使用的引用索引为 {{ survey.sources.citation_indexes|join("、") }}，优先复核已缓存的成功来源，再按可用条件尝试 OpenAlex XML、arXiv HTML。PDF 路线为 {{ survey.sources.fulltext_routes|join(" → ") or "关闭自动取全文" }}。</p>
     {% endif %}
     {% if survey.source_coverage %}
     <div class="scroll"><table>
@@ -217,7 +208,7 @@
       {% endfor %}{% endfor %}</tbody>
     </table></div>
     {% endif %}
-      <p>索引未返回的文献、缺失全文及解析未定位的正文，可能包含尚未核实的引用用途。来源受限或抽样不足时，结论范围随实际核查范围缩小。</p>
+      <p>索引未返回的文献、缺失全文及解析未定位的正文，可能包含尚未核实的引用用途。来源受限或语境缺失时，结论范围随实际核查范围缩小。</p>
     {% if survey.grobid_fallback %}
     <p>OpenAlex GROBID 全文补查尝试 {{ survey.grobid_fallback|length }} 篇，补回 {{ survey.grobid_fallback.values()|selectattr("status", "equalto", "LOCATED")|list|length }} 篇。逐篇结果见<a href="coverage.json">覆盖统计</a>。</p>
     {% endif %}
@@ -262,7 +253,7 @@
       {% if row.selected_for_report is defined and not row.selected_for_report %}<p class="small">已确认正向 · 配额内排名未入选</p>{% endif %}
       <h3><span class="ev">{{ short_ids.get(row.id, row.id) }}</span> · {{ row.citing_work or row.cited_work }}</h3>
       {% if row.id in short_ids %}<p class="small">原始证据编号 {{ row.id }}</p>{% endif %}
-      {% if row.line == "DIRECTED_DISCOVERY" %}<p class="small">定向检索 · 样本外 · 引用《{{ row.cited_work }}》</p>{% endif %}
+      {% if row.line == "DIRECTED_DISCOVERY" %}<p class="small">定向检索 · 引用《{{ row.cited_work }}》</p>{% endif %}
       <p class="small">{{ status_labels.get(row.verification_status, "核查状态未记录") }}{% if row.attribution %} · {{ attribution_labels.get(row.attribution, row.attribution) }}{% endif %}{% if details.review_status == "REVIEWED" %} · 已人工复核{% elif details.review_status == "AUTO_VERIFIED" %} · 已自动独立复核{% elif details.review_status == "PENDING" %} · 待核{% elif details.review_status == "NOT_IN_AUDIT" %} · 仅首轮判定{% elif details.review_status == "MODEL_CLASSIFIED" %} · 大模型分类{% endif %}{% if row.nature %} · {% for label in row.nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}{% endif %}</p>
       {% if row.statement %}<p>{{ row.statement }}</p>{% endif %}
       {% if row.quote %}<blockquote lang="en">{{ row.quote|trim }}</blockquote>{% endif %}
@@ -314,7 +305,7 @@
         {% endfor %}
       </details>
       {% endif %}
-      <p class="small">{% if row.source_url %}<a href="{{ row.source_url }}">来源页面</a> · {% endif %}{% if row.local_pdf %}<a href="{{ row.local_pdf }}">所读 PDF</a> · {% endif %}<a href="{{ row.source_record }}">冻结记录</a>{% for url in details.checked_sources|default([]) %} · <a href="{{ url }}">补查 {{ loop.index }}</a>{% endfor %}</p>
+      <p class="small">{% if row.source_url %}<a href="{{ row.source_url }}">来源页面</a> · {% endif %}{% if row.local_source %}<a href="{{ row.local_source }}">所读 {{ details.source_format }} 原文</a> · {% endif %}{% if row.local_pdf %}<a href="{{ row.local_pdf }}">所读 PDF</a> · {% endif %}<a href="{{ row.source_record }}">冻结记录</a>{% for url in details.checked_sources|default([]) %} · <a href="{{ url }}">补查 {{ loop.index }}</a>{% endfor %}</p>
     </article>
     {% endfor %}
   </section>

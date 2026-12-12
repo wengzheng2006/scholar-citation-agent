@@ -1,4 +1,4 @@
-"""Resolve a configured teacher and sample later citations from OpenAlex."""
+"""Resolve the scholar, select works and index all eligible citations."""
 
 import json
 import os
@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 
 REPRESENTATIVE_SELECTION_POLICY = "openalex-leadership-tier-v1"
@@ -31,7 +31,7 @@ def discovery_settings(settings):
     validate_fields(settings, (), ("per_work", "paragraphs", "live_contexts", "target_per_work", "target_overrides",
                                    "backfill_limits"),
                     "positive_discovery")
-    for key, default in (("per_work", 16), ("paragraphs", 5), ("target_per_work", 5)):
+    for key, default in (("per_work", 3), ("paragraphs", 5), ("target_per_work", 5)):
         value = settings.setdefault(key, default)
         if type(value) is not int or value < 1:
             raise ValueError(f"positive_discovery.{key} 须为正整数。")
@@ -48,28 +48,51 @@ def discovery_settings(settings):
 
 
 def read_config(path):
+    return validate_config(json.loads(path.read_text(encoding="utf-8-sig")))
+
+
+def validate_config(config):
     from .call_budget import validate_budget
-    from .passage_ranking import ranking_settings
     from .survey_sources import source_settings
 
-    config = json.loads(path.read_text(encoding="utf-8-sig"))
-    validate_fields(config, ("teacher", "scope"), ("sources", "budget", "passage_reranking", "positive_discovery"), "调查配置")
-    if "positive_discovery" in config:
-        discovery_settings(config["positive_discovery"])
+    validate_fields(config, ("teacher", "scope"), ("sources", "budget", "focus", "representative_rules", "positive_discovery"), "调查配置")
+    discovery_settings(config.setdefault("positive_discovery", {"live_contexts": True}))
     if "sources" in config:
         config["sources"] = source_settings(config["sources"])
+    if not config["positive_discovery"]["live_contexts"] and "semantic_scholar" not in config.get("sources", {}).get("citation_indexes", []):
+        raise ValueError("请启用 Semantic Scholar 语境或索引，否则没有片段可供初筛")
     validate_budget(config.get("budget", {}))
-    if "passage_reranking" in config:
-        config["passage_reranking"] = ranking_settings(config["passage_reranking"], path.parent)
+    focus = config.get("focus", {})
+    validate_fields(focus, (), ("research_directions", "citation_types", "question"), "关注方向")
+    for key in ("research_directions", "citation_types"):
+        values = focus.get(key, [])
+        if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
+            raise ValueError(f"{key} 应为非空文本列表")
+    if set(focus.get("citation_types", [])) - {"ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE"}:
+        raise ValueError("重点用途无效")
+    if not isinstance(focus.get("question", ""), str):
+        raise ValueError("重点问题应为文本")
+    rules = config.get("representative_rules", {})
+    validate_fields(rules, (), ("sort_by",), "代表作规则")
+    if rules.get("sort_by", "leadership") not in ("leadership", "citations"):
+        raise ValueError("代表作排序应为 leadership 或 citations")
     teacher, scope = config["teacher"], config["scope"]
     patterns = {"openalex_id": r"A[1-9]\d*", "orcid": r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]",
                 "semantic_scholar_id": r"[1-9]\d*"}
-    validate_fields(teacher, ("name",), ("institution", *patterns), "teacher")
+    validate_fields(teacher, ("name",), ("institution", "homepage_urls", *patterns), "teacher")
     for key in ("name", "institution"):
         if key in teacher:
             if not isinstance(teacher[key], str) or not teacher[key].strip():
                 raise ValueError(f"teacher.{key} 必须是非空文本。")
             teacher[key] = teacher[key].strip()
+    urls = teacher.get("homepage_urls", [])
+    if not isinstance(urls, list) or any(not isinstance(u, str) or urlsplit(u).scheme not in ("http", "https")
+                                         or not urlsplit(u).hostname or urlsplit(u).username for u in urls):
+        raise ValueError("主页须为 http(s) 链接列表")
+    if teacher["name"] not in ("俞凯", "Kai Yu") or ("openalex_id" in teacher and identifier(teacher["openalex_id"], patterns["openalex_id"], "OpenAlex") != "A5043098653"):
+        raise ValueError("当前调查仅支持俞凯 A5043098653")
+    if teacher.get("institution") or urls or patterns.keys() & teacher.keys():
+        teacher.setdefault("openalex_id", "A5043098653")
     if not patterns.keys() & teacher.keys():
         raise ValueError("teacher 至少需要一种标识：openalex_id、orcid 或 semantic_scholar_id。")
     for key, pattern in patterns.items():
@@ -77,7 +100,7 @@ def read_config(path):
             teacher[key] = identifier(teacher[key], pattern, f"teacher.{key}")
 
     validate_fields(scope, ("representative_years", "citing_to"),
-                    ("citing_from", "representative_count", "citations_per_work", "representative_ids"), "scope")
+                    ("citing_from", "representative_count", "representative_ids"), "scope")
     years = scope["representative_years"]
     if (not isinstance(years, list) or len(years) != 2 or any(type(y) is not int for y in years)
             or not 1 <= years[0] <= years[1] <= 9999):
@@ -99,10 +122,9 @@ def read_config(path):
             raise ValueError("代表作 ID 不可重复，representative_count 须与 ID 数量一致。")
         scope["representative_ids"] = ids
         scope["representative_count"] = len(ids)
-    for key, default in (("representative_count", 5), ("citations_per_work", 10)):
-        value = scope.setdefault(key, default)
-        if type(value) is not int or not 1 <= value <= 30:
-            raise ValueError(f"scope.{key} 须为 1 至 30 的整数。")
+    count = scope.setdefault("representative_count", 3)
+    if type(count) is not int or not 1 <= count <= 30:
+        raise ValueError("代表作数量须为 1 至 30 的整数。")
     return config
 
 
@@ -264,7 +286,7 @@ def resolve_teacher(index, teacher):
     return {**teacher, "openalex_id": author_id, "index_name": profile["display_name"], "shared_dois": matches}
 
 
-def representatives(index, teacher, scope):
+def representatives(index, teacher, scope, *, focus=None, rules=None):
     from .batch_sources import FIELDS, ranked_candidates
 
     start, end = (date(scope["representative_years"][0], 1, 1).isoformat(),
@@ -284,6 +306,14 @@ def representatives(index, teacher, scope):
     # The role score identifies the display label. First, last and corresponding
     # authorship all qualify for the same selection tier.
     ranked.sort(key=lambda work: (work["teacher_role"] == 0, -work["cited_by_count"], not work["oa_hint"], work["id"]))
+    if (rules or {}).get("sort_by") == "citations":
+        ranked.sort(key=lambda w: (-w["cited_by_count"], not w["oa_hint"], w["id"]))
+    directions = (focus or {}).get("research_directions", [])
+    if directions:
+        def relevant(w):
+            text = (w["display_name"] + " " + abstract_excerpt(w)).casefold()
+            return any(term.casefold() in text for term in directions)
+        ranked.sort(key=lambda w: not relevant(w))
     if ids := scope.get("representative_ids"):
         by_id = {wid.rsplit("/", 1)[-1]: work for work in ranked for wid in work["version_work_ids"]}
         if missing := set(ids) - by_id.keys():
@@ -325,20 +355,19 @@ def select_survey(config, output, *, budget=None, partial=False):
     from .batch_w07 import write_jsonl
     from .fetch import FetchClient
     from .smoke_w03 import write_json
-    from .stratified_sampling import stratified_select
     from .survey_sources import normalize_s2, s2_citing_pool, source_settings
 
     intervals = {"api.openalex.org": 1.15, "api.semanticscholar.org": 1.3}
-    client = FetchClient(output / "http-cache", output / "fetch-ledger.jsonl", timeout=20,
+    client = FetchClient(output / "http-cache", output / "fetch-ledger.jsonl", shared=True, timeout=20,
                          host_intervals=budget.intervals(intervals) if budget else intervals, budget=budget)
     index = OpenAlex(client, output / "index")
     teacher = resolve_teacher(index, config["teacher"])
     scope = config["scope"]
     sources = source_settings(config.get("sources"))
-    works = representatives(index, teacher, scope)
+    works = representatives(index, teacher, scope, focus=config.get("focus"), rules=config.get("representative_rules"))
     if not works:
         raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
-    pools, cutoffs, anchors, coverage = {}, {}, [], {}
+    pools, anchors, coverage = {}, [], {}
     s2_edges = []
     requested = sources["citation_indexes"]
     for work in works:
@@ -358,7 +387,7 @@ def select_survey(config, output, *, budget=None, partial=False):
             else:
                 edges, providers[provider] = s2_citing_pool(
                     client, output / "s2-snapshots", key, anchor,
-                    partial=partial and "positive_discovery" not in config)
+                    partial=False)
         bounded = [{**row, "index_sources": ["openalex"]} for row in oa_rows
                    if earliest <= (row.get("publication_date") or "") <= latest]
         if "semantic_scholar" in requested:
@@ -367,22 +396,20 @@ def select_survey(config, output, *, budget=None, partial=False):
             bounded.extend(s2_rows)
             s2_edges.extend(scoped_edges)
         pools[key], _ = ranked_candidates(bounded, cutoff, set())
-        cutoffs[key] = cutoff
         coverage[key] = {"providers": providers, "eligible_after_deduplication": len(pools[key])}
         anchors.append({"key": key, "publication_date": cutoff, "openalex_id": work["id"],
                         "role": ("其他署名", "末位作者", "第一作者", "通讯作者")[work["teacher_role"]],
                         "indexed_citations": work["cited_by_count"], "anchor": anchor, "abstract_excerpt": abstract_excerpt(work),
                         "citation_snapshots": providers.get("openalex", {}).get("snapshots", [])})
 
-    selected, sampling = stratified_select(pools, cutoffs, scope["citations_per_work"])
     write_json(output / "source-coverage.json", coverage)
     if "semantic_scholar" in requested:
         write_jsonl(output / "s2-citing-pool.jsonl", s2_edges)
-    if not partial and not selected and any(all(p["status"] == "FAILED" for p in group["providers"].values())
+    if not partial and not any(pools.values()) and any(all(p["status"] == "FAILED" for p in group["providers"].values())
                                             for group in coverage.values()):
         raise ValueError("已选择的引用索引未提供可用结果，请检查 source-coverage.json 后用同一目录重试。")
     selection = {"teacher": teacher, "scope": scope, "representatives": anchors, "sources": sources,
-                 "sample_size": len(selected), "per_anchor": sampling, "selected": selected}
+                 "mode": "directed", "focus": config.get("focus", {})}
     if not scope.get("representative_ids"):
-        selection["representative_selection_policy"] = REPRESENTATIVE_SELECTION_POLICY
+        selection["representative_selection_policy"] = ("citations" if config.get("representative_rules", {}).get("sort_by") == "citations" else REPRESENTATIVE_SELECTION_POLICY)
     write_json(output / "selection.json", selection)

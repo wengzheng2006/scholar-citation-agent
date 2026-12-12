@@ -1,15 +1,15 @@
-"""Find positive citation evidence outside a configured survey's stratified sample."""
+"""Find positive citation evidence from the entire eligible citing pool."""
 
 import argparse
 import hashlib
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from pathlib import Path
 from time import monotonic
 
-from .batch_sources import identity_keys, ranked_candidates, retrieve
+from .batch_sources import identity_keys, ranked_candidates
+from .structured import acquire
 from .batch_w07 import write_jsonl
 from .batch_w09 import locate_citations, model_inputs
 from .batch_w10 import ALIASES
@@ -20,18 +20,17 @@ from .llm.anchored import window
 from .llm.evaluate import read_json, read_jsonl, write_json
 from .llm.fragment_screen import screen
 from .llm.review_queue import POSITIVE
-from .llm.survey_citation import CLASSIFIED, POLICY as CLASSIFICATION_POLICY, SurveyCitationClassifier, is_confirmed_positive
+from .llm.survey_citation import CLASSIFIED, POLICY as CLASSIFICATION_POLICY, SurveyCitationClassifier
 from .parse.attribution import NUMERIC, compact
 from .profile_review import LEVELS, LEVEL_PRIORITY, material_level
 from .prominence_candidates import (load_rules, openalex_observations, roster_matches, semantic_scholar_authorships,
                                     short_id, survey_teacher_exclusions)
 from .report.w09_evidence import selected_evidence
 from .representatives_w06 import doi_value, norm_title
-from .stratified_sampling import bucket
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "fragment-gated-tiered-batches-v4"
+DISCOVERY_POLICY = "directed-only-v5"
 SIGNALS = {
     "adoption": (6, r"\b(?:we|our\s+(?:study|method|evaluation|framework|system|experiments?))\b[^.!?]{0,85}\b(?:adopt|use|employ|implement|apply|utilize|utilise|follow|incorporat|integrat|reproduc|replicat|leverage|replace|build|choos|chose|select|sample)\w*\b"),
     "extension": (5, r"\b(?:build(?:ing|s|t)?\s+(?:up)?on|extend(?:s|ed|ing)?|adapt(?:s|ed|ing)?|based\s+on|replace\w*[^.!?]{0,65}\bwith)\b"),
@@ -100,8 +99,6 @@ def fragment_inputs(ranked, representatives, edges):
                 texts[identity].update(fragments)
         papers = []
         for row in ranking:
-            if row.get("positive_sample"):
-                continue
             work = row["work"]
             keys = work.get("identity_keys") or identity_keys(work)
             fragments = sorted(set().union(*(texts.get(identity, ()) for identity in keys)))
@@ -117,7 +114,6 @@ def words(text):
 
 def rank_papers(papers, representative, context_leads, exclusions):
     title_words = words(representative["anchor"]["title"])
-    cutoff = date.fromisoformat(representative["publication_date"])
     ranked = []
     for original_rank, work in enumerate(papers, 1):
         keys = set(work["identity_keys"])
@@ -129,7 +125,6 @@ def rank_papers(papers, representative, context_leads, exclusions):
         # Eligibility and open access come from the survey; context signals and topic overlap provide extra priority.
         score = 7 * max(strongest, 0) + 3 * min(title_match, 7) + int(work["oa_hint"])
         ranked.append({"anchor_key": representative["key"], "rank_in_pool": original_rank,
-                       "age_bin": bucket(cutoff, date.fromisoformat(work["publication_date"])),
                        "format_slot": None, "work": work, "score": score, "title_overlap": title_match,
                        "index_keyword_signals": sorted(set().union(*map(set, signals)))})
     ranked.sort(key=lambda row: (-row["score"], row["rank_in_pool"]))
@@ -160,9 +155,6 @@ def add_named_support(item, paragraphs):
 
 def screened_candidates(ranking, verdicts):
     for row in ranking:
-        if row.get("positive_sample"):
-            yield row
-            continue
         record = verdicts[row["anchor_key"], short_id(row["work"]["id"])]
         if record["verdict"] == "FRAGMENT_POSITIVE":
             yield {**row, "fragment_quote": record["evidence"]["quote"]}
@@ -186,7 +178,7 @@ def rank_paragraphs(jobs, limit, *, fragment_quote=""):
         if IMPLEMENTATION_CUE.search(item["quote"]):
             score += 3
         proposal = (score, base["id"], hits, (base, item, paragraphs))
-        # Match against PDF text only. The index fragment controls priority
+        # Match against full text only. The index fragment controls priority
         # and is never passed to the full-text classifier as evidence.
         match = 0
         if hint:
@@ -236,8 +228,14 @@ def discovery_evidence(row):
             or not any(u["label"] in POSITIVE and u["quote"].strip() for u in auto["uses"])):
         raise ValueError(f"定向引用缺少正向用途或原文证据：{row['id']}")
     proof = selected_evidence(row, reviewed=False, frozen_review=False)
-    proof["location"]["pdf_page"] = row["pdf_page"]
-    proof["source_pdf"] = "pdfs/" + Path(proof["source_pdf"]).name
+    fmt = row["source"].get("format", "PDF")
+    if fmt in ("XML", "HTML"):
+        proof["source_file"] = "texts/" + Path(proof.pop("source_pdf")).name
+        proof["source_format"] = fmt
+        proof["location"].update(kind=fmt.lower() + "_paragraph", ref_id=row["location"]["ref_id"])
+    else:
+        proof["location"]["pdf_page"] = row["pdf_page"]
+        proof["source_pdf"] = "pdfs/" + Path(proof["source_pdf"]).name
     proof["source_url"] = row.get("doi") or next((a.get("effective_url") for a in row["source"].get("attempts", [])
                                                  if a.get("outcome") == "FULLTEXT"), None)
     return {"id": f"D-{row['anchor_key']}-{row['id']}", "anchor_key": row["anchor_key"],
@@ -258,28 +256,22 @@ def discovery_records(work):
     verified = set()
     for record in records:
         proof = record["evidence"]
-        pdf = directory / proof["source_pdf"]
+        field = "source_file" if proof.get("source_file") else "source_pdf"
+        pdf = directory / proof[field]
+        if not pdf.resolve().is_relative_to(directory.resolve()):
+            raise ValueError("定向检索正文文件路径无效")
         key = (pdf, proof["source_sha256"])
         if key not in verified:
             if hashlib.sha256(pdf.read_bytes()).hexdigest() != proof["source_sha256"]:
-                raise ValueError(f"定向检索 PDF 校验失败：{pdf}")
+                raise ValueError(f"定向检索 {proof.get('source_format', 'PDF')} 校验失败：{pdf}")
             verified.add(key)
-        proof["source_pdf"] = pdf.relative_to(work).as_posix()
+        proof[field] = pdf.relative_to(work).as_posix()
     return records
 
 
 def positive_passage(record):
     return (record["automatic"]["attribution"] == "ATTRIBUTED"
             and any(use["label"] in POSITIVE for use in record["automatic"]["uses"]))
-
-
-def sample_selection_scope(work):
-    path = work / "discovery/coverage.json"
-    if path.is_file():
-        coverage = read_json(path)
-        if any("eligible_sample_ids" in row for row in coverage.values()):
-            return {(key, pid) for key, row in coverage.items() for pid in row["eligible_sample_ids"]}
-    return None
 
 
 def screening_rank(rows, edges, rules, roster, metrics, excluded):
@@ -343,7 +335,6 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
                     write_json(temp, result)
                     temp.replace(path)
                 history[key].append(result)
-                positive[key].update(result.get("eligible_sample_ids", []))
                 positive[key].update(row["work_id"] for row in result["decisions"] if positive_passage(row))
                 if result["paused"]:
                     budget_stop = True
@@ -360,6 +351,18 @@ def discover(args, *, budget=None, rules_path=None):
     survey_work = (args.survey_run / "W-09").resolve()
     output = args.output.resolve()
     selection = read_json(survey_work / "selection.json")
+
+    def progress(message):
+        temp = output / "progress.tmp"
+        write_json(temp, {"message": message})
+        temp.replace(output / "progress.json")
+        print(message, flush=True)
+
+    output.mkdir(parents=True, exist_ok=True)
+    progress("正在合并候选论文和引用语境")
+    focus = selection.get("focus", {})
+    if selection.get("mode") != "directed":
+        raise ValueError("请先使用 select 为定向检索建立新索引")
     target_per_work = getattr(args, "target_per_work", 5)
     overrides = getattr(args, "target_overrides", {})
     identity = {"source": str(survey_work), "per_work": args.per_work, "paragraphs": args.paragraphs,
@@ -376,7 +379,7 @@ def discover(args, *, budget=None, rules_path=None):
     sources = source_settings(selection.get("sources"))
     if budget is None:
         budget = CallBudget(output / "call-budget.json", {})
-    client = FetchClient(output / "http-cache", output / "fetch-ledger.jsonl", timeout=13,
+    client = FetchClient(output / "http-cache", output / "fetch-ledger.jsonl", shared=True, timeout=13,
                          max_attempts=2, budget=budget, host_intervals=budget.intervals({
                              "arxiv.org": 1.25, "api.semanticscholar.org": 1.3}))
     offline_edges = [edge for path in args.contexts for edge in read_jsonl(path)]
@@ -384,9 +387,6 @@ def discover(args, *, budget=None, rules_path=None):
     configured_edges = read_jsonl(existing) if existing.is_file() else []
     context_status = {}
     ranked = {}
-    sampled = set()
-    for row in selection["selected"]:
-        sampled.update(row["work"].get("identity_keys") or identity_keys(row["work"]))
     online_authors = []
     expected = dict(item.split("=", 1) for item in args.expect)
     reps = {rep["key"]: rep for rep in selection["representatives"]}
@@ -395,15 +395,12 @@ def discover(args, *, budget=None, rules_path=None):
     rules_path = rules_path or SURVEY_RULES
     ranking_identity = {"policy": DISCOVERY_POLICY, "roster_sha256": roster_digest(rules_path),
                         "selection_sha256": hashlib.sha256((survey_work / "selection.json").read_bytes()).hexdigest()}
-    sample_positive = defaultdict(set)
-    if not expected and (sample_evidence := survey_work / "evidence-table.jsonl").is_file():
-        sample_bytes = sample_evidence.read_bytes()
-        ranking_identity["sample_sha256"] = hashlib.sha256(sample_bytes).hexdigest()
-        for row in read_jsonl(sample_evidence):
-            if is_confirmed_positive(row):
-                sample_positive[row["anchor_key"]].add(row["work_id"])
     rank_state = output / "ranking-state.json"
-    if rank_state.is_file() and read_json(rank_state) == ranking_identity:
+    contexts_path = output / "context-sources.json"
+    interrupted = contexts_path.is_file() and any(
+        attempt.get("http") == 429 for source in read_json(contexts_path).values()
+        for attempt in source.get("attempts", []))
+    if not interrupted and rank_state.is_file() and read_json(rank_state) == ranking_identity:
         ranked = read_json(output / "ranked.json")
         online_authors = read_jsonl(output / "ranking-s2.jsonl")
     else:
@@ -422,13 +419,8 @@ def discover(args, *, budget=None, rules_path=None):
                     raise BudgetExceeded(f"代表作 {key} 的引用语境获取暂停。{exc}") from exc
             edges = [*survey_edges, *online_edges]
             leads = context_index([*offline_edges, *edges], rep)
-            rows = rank_papers(paper_pool(survey_work, selection, rep, edges), rep, leads, sampled)
-            known = [row["work"] for row in selection["selected"] if row["anchor_key"] == key
-                     and short_id(row["work"]["id"]) in sample_positive[key]]
-            extras = rank_papers(known, rep, leads, set())
-            for row in extras:
-                row["positive_sample"] = True
-            ranked[key] = screening_rank([*rows, *extras], edges, rules, roster, metrics, excluded)
+            rows = rank_papers(paper_pool(survey_work, selection, rep, edges), rep, leads, set())
+            ranked[key] = screening_rank(rows, edges, rules, roster, metrics, excluded)
             online_authors.extend(online_edges)
         write_json(output / "ranked.json", ranked)
         write_json(output / "context-sources.json", context_status)
@@ -436,7 +428,7 @@ def discover(args, *, budget=None, rules_path=None):
         pending = rank_state.with_suffix(".tmp")
         write_json(pending, ranking_identity)
         pending.replace(rank_state)
-    pool_sizes = {key: sum(not row.get("positive_sample") for row in rows) for key, rows in ranked.items()}
+    pool_sizes = {key: len(rows) for key, rows in ranked.items()}
     targets = {key: overrides.get(key, target_per_work) for key in ranked}
     if expected:
         ranked = {key: [row for row in rows if any(has_openalex_id(row["work"], pid) for pid in expected)]
@@ -447,6 +439,10 @@ def discover(args, *, budget=None, rules_path=None):
         targets = {key: len(rows) for key, rows in ranked.items()}
     ranked_at = monotonic()
     screen_inputs = fragment_inputs(ranked, reps, [*offline_edges, *configured_edges, *online_authors])
+    if focus:
+        for target, _ in screen_inputs.values():
+            target["调查偏好（仅供选择证据，不能放宽正向标准）"] = focus
+    progress(f"正在按论文初筛引用片段，共 {sum(pool_sizes.values())} 个候选关系")
     verdicts, screening_paused = screen(output, screen_inputs, budget)
     screening_counts = {key: Counter(verdicts[key, paper["paper_id"]]["verdict"] for paper in papers)
                         for key, (_, papers) in screen_inputs.items()}
@@ -458,15 +454,33 @@ def discover(args, *, budget=None, rules_path=None):
         raise BudgetExceeded(f"引用片段初筛暂停，保留已核实的全文结果。{reason}")
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
     queue = {key: list(screened_candidates(rows, verdicts)) for key, rows in ranked.items()}
+    for key, rows in queue.items():
+        def priority(row):
+            pid = short_id(row["work"]["id"])
+            evidence = verdicts[key, pid]["evidence"]
+            text = (row["work"]["display_name"] + " " + evidence["quote"]).casefold()
+            return (-LEVEL_PRIORITY[row["screening_level"]],
+                    evidence.get("label") not in focus.get("citation_types", []),
+                    not any(term.casefold() in text for term in focus.get("research_directions", [])),
+                    row["discovery_rank"])
+        rows.sort(key=priority)
+        for position, row in enumerate(rows, 1):
+            row["discovery_rank"] = position
     write_json(output / "screened-queue.json", {key: [
         {"paper_id": short_id(row["work"]["id"]), "level": row["screening_level"],
-          "discovery_rank": row["discovery_rank"], "positive_sample": bool(row.get("positive_sample")),
+          "discovery_rank": row["discovery_rank"],
           "fragment_quote": row.get("fragment_quote")}
         for row in rows] for key, rows in queue.items()})
     screened_at = monotonic()
     (output / "pdfs").mkdir(exist_ok=True)
     manifest = output / "acquisition.json"
-    acquired = ({row["work"]["id"]: row["fulltext"] for row in read_json(manifest)}
+    from .survey import OpenAlex
+    api_key = OpenAlex(client, output / "index").key
+
+    def acquisition_key(row):
+        return row["anchor_key"], row["work"]["id"], row.get("fragment_quote")
+
+    acquired = ({acquisition_key(row): row["fulltext"] for row in read_json(manifest)}
                 if manifest.is_file() else {})
 
     classifier = SurveyCitationClassifier(output, cache=output / "model-cache", budget=budget)
@@ -476,7 +490,8 @@ def discover(args, *, budget=None, rules_path=None):
         if verdict.get("verdict") != "FRAGMENT_POSITIVE":
             raise ValueError(f"候选没有通过引用片段初筛：{row['work']['id']}")
         try:
-            return retrieve(client, row, output, source_order=sources["fulltext_routes"]), None
+            return acquire(client, row, output, sources["fulltext_routes"],
+                           reps[row["anchor_key"]]["anchor"], api_key), None
         except BudgetExceeded as exc:
             return {"status": "NO_FULLTEXT", "reason": "HTTP_BUDGET_PENDING", "attempts": []}, str(exc)
 
@@ -484,6 +499,8 @@ def discover(args, *, budget=None, rules_path=None):
         score, _, hits, (base, item, paragraphs) = proposal
         try:
             name = f"{base['anchor_key']}:{base['id']}"
+            if focus:
+                item = {**item, "调查偏好（仅选择相关证据，不改变判定标准）": focus}
             decision = classifier.classify(item, paragraphs, run_id=name, full_paragraph=True)
         except BudgetExceeded as exc:
             return None, str(exc)
@@ -497,21 +514,20 @@ def discover(args, *, budget=None, rules_path=None):
 
     def inspect(key, batch, previous):
         batch_started = monotonic()
-        known = [short_id(row["work"]["id"]) for row in batch if row.get("positive_sample")]
         level = batch[0]["screening_level"]
-        batch = [row for row in batch if not row.get("positive_sample")]
+        progress(f"{key} · 初筛通过 {len(queue[key])} 篇 · 正在核查暂定 {level} 档第 {batch[0]['discovery_rank']} 位起的 {len(batch)} 篇")
         for row in previous.get("acquisition", []):
             if row["fulltext"].get("reason") != "HTTP_BUDGET_PENDING":
-                acquired[row["work"]["id"]] = row["fulltext"]
-        remaining = [row for row in batch if row["work"]["id"] not in acquired
-                     or acquired[row["work"]["id"]].get("reason") == "HTTP_BUDGET_PENDING"]
+                acquired[acquisition_key(row)] = row["fulltext"]
+        remaining = [row for row in batch if acquisition_key(row) not in acquired
+                     or acquired[acquisition_key(row)].get("reason") == "HTTP_BUDGET_PENDING"]
         pauses = []
         with ThreadPoolExecutor(max_workers=6) as pool:
             for row, (fulltext, pause) in zip(remaining, pool.map(fetch, remaining), strict=True):
-                acquired[row["work"]["id"]] = fulltext
+                acquired[acquisition_key(row)] = fulltext
                 if pause:
                     pauses.append(pause)
-        acquisition = [{**row, "fulltext": acquired[row["work"]["id"]]} for row in batch]
+        acquisition = [{**row, "fulltext": acquired[acquisition_key(row)]} for row in batch]
         fetched_at = monotonic()
         # Parsing is anchor-specific, so isolate parsed snapshots even for shared citing works.
         anchor_output = output / key
@@ -544,7 +560,7 @@ def discover(args, *, budget=None, rules_path=None):
                 else:
                     prior[decision["id"]] = decision
         return {"acquisition": acquisition, "decisions": [prior[p[1]] for p in proposals if p[1] in prior],
-                "eligible_sample_ids": known, "screening_level": level,
+                "screening_level": level,
                 "timing_seconds": {"fulltext": fetched_at - batch_started, "locate": located_at - fetched_at,
                                    "analysis": monotonic() - located_at},
                 "located": sum(any(job[1] is not None for job in jobs) for jobs in grouped.values()),
@@ -560,18 +576,24 @@ def discover(args, *, budget=None, rules_path=None):
         rows = [row for batch in batches for row in batch["acquisition"]]
         outcomes = [decision for batch in batches for decision in batch["decisions"]]
         positive_ids = {r["work_id"] for r in outcomes if positive_passage(r)}
-        sample_ids = {pid for batch in batches for pid in batch["eligible_sample_ids"]}
         positive_by_level = {level: set() for level in LEVELS}
         for batch in batches:
-            positive_by_level[batch["screening_level"]].update(batch["eligible_sample_ids"])
             positive_by_level[batch["screening_level"]].update(
                 r["work_id"] for r in batch["decisions"] if positive_passage(r))
-        counts = Counter(row["screening_level"] for row in ranked[key])
+        counts = Counter(row["screening_level"] for row in queue[key])
         checked = Counter(row["screening_level"] for row in queue[key][:cursors[key]])
         batch_counts = Counter(batch["screening_level"] for batch in batches)
         results.extend(outcomes)
         acquisition.extend(rows)
-        coverage[key] = {"pool_outside_sample": pool_sizes[key], "papers_selected": len(rows),
+        coverage[key] = {"pool_size": pool_sizes[key], "papers_selected": len(rows),
+                         "by_format": dict(Counter(r["fulltext"].get("format", "PDF") for r in rows
+                                                   if r["fulltext"]["status"] == "FULLTEXT")),
+                         "paper_source_hits": sum(a.get("paper_source_hit", False) for r in rows
+                                                  for a in r["fulltext"].get("attempts", [])),
+                         "paper_timeouts": sum(r["fulltext"].get("reason") == "PAPER_TIMEOUT" for r in rows),
+                         "fulltext_cache_hits": sum(a.get("cache_hit", False) for r in rows
+                                                    for a in r["fulltext"].get("attempts", [])
+                                                    if a.get("outcome") == "FULLTEXT"),
                          "fulltexts": sum(row["fulltext"]["status"] == "FULLTEXT" for row in rows),
                          "located": sum(batch["located"] for batch in batches),
                          "keyword_papers": len({r["work_id"] for r in outcomes if SUBSTANTIVE.intersection(r["keyword_signals"])}),
@@ -579,9 +601,8 @@ def discover(args, *, budget=None, rules_path=None):
                          "paragraphs": sum(batch["paragraphs"] for batch in batches),
                          "attributed": sum(r["automatic"]["attribution"] == "ATTRIBUTED" for r in outcomes),
                          "outcomes": dict(Counter(r["automatic"]["attribution"] for r in outcomes)),
-                         "positive_papers": len(positive_ids), "sample_positive_papers": len(sample_ids),
-                         "eligible_sample_ids": sorted(sample_ids),
-                         "total_positive_papers": len(positive_ids | sample_ids), "target_positive_papers": targets[key],
+                         "positive_papers": len(positive_ids),
+                         "total_positive_papers": len(positive_ids), "target_positive_papers": targets[key],
                          "fragment_screening": dict(screening_counts[key]),
                          "fragment_quote_priority": True,
                          "timing_seconds": {phase: round(sum(b["timing_seconds"][phase] for b in batches), 3)
@@ -591,7 +612,7 @@ def discover(args, *, budget=None, rules_path=None):
                                       for level in LEVELS},
                          "batches": len(batches), "completed_candidates": cursors[key], "stop_reason": stops[key]}
     candidates = [{k: v for k, v in row.items() if k != "fulltext"} for row in acquisition]
-    write_json(output / "selection.json", {**selection, "selected": candidates, "sample_size": len(candidates)})
+    write_json(output / "selection.json", {**selection, "selected": candidates, "candidate_count": len(candidates)})
     write_json(manifest, acquisition)
     selected_ids = {(row["anchor_key"], row["work"]["id"].rsplit("/", 1)[-1]) for row in candidates}
     indexed = {(edge["anchor"], edge["citing"]["paperId"]) for edge in configured_edges}
@@ -607,7 +628,8 @@ def discover(args, *, budget=None, rules_path=None):
                                        "fragment_screen_seconds": round(screened_at - ranked_at, 3),
                                        "download_and_review_seconds": round(monotonic() - screened_at, 3),
                                        "discovery_seconds": round(monotonic() - started, 3)})
-    print(coverage, flush=True)
+    for key, row in coverage.items():
+        print(f"{key} · 候选 {row['pool_size']} · 取得全文 {row['fulltexts']} · 正向 {row['positive_papers']}/{row['target_positive_papers']} · {row['stop_reason']}", flush=True)
     if missing := {pid: label for pid, label in expected.items() if not any(
             pid == row["work_id"] and label in row["automatic"]["nature"] for row in positive)}:
         raise ValueError(f"正向引用回归未通过：{missing}")
@@ -615,7 +637,7 @@ def discover(args, *, budget=None, rules_path=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--survey-run", type=Path, required=True, help="已有分层调查的根目录")
+    parser.add_argument("--survey-run", type=Path, required=True, help="已完成选篇和索引的调查的根目录")
     parser.add_argument("--output", type=Path, required=True, help="独立的定向检索输出目录")
     parser.add_argument("--per-work", type=int, default=16, help="每篇代表作每批候选数")
     parser.add_argument("--target-per-work", type=int, default=5, help="每篇代表作的正向论文目标")
@@ -624,7 +646,7 @@ def main():
     parser.add_argument("--contexts", type=Path, action="append", default=[], help="既有 Semantic Scholar 引用语境 JSONL 快照")
     parser.add_argument("--live-contexts", action="store_true", help="增查 Semantic Scholar 在线引用语境")
     parser.add_argument("--expect", action="append", default=[], metavar="OPENALEX_ID=LABEL",
-                        help="只复跑指定样本外正例，并校验预期用途")
+                        help="只复跑指定正例，并校验预期用途")
     args = parser.parse_args()
     if not (args.per_work > 0 and args.paragraphs > 0 and args.target_per_work > 0 and
             all(re.fullmatch(r"W[1-9]\d*=[A-Z_]+", item) and item.split("=")[1] in POSITIVE for item in args.expect)):

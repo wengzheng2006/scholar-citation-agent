@@ -1,0 +1,126 @@
+"""Local investigation console. Never expose the workspace as a static directory."""
+import asyncio
+import json
+import subprocess
+import sys
+from threading import Lock
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .tasks import FIELDS, ROOT, TASKS, create, defaults, find_task, load, status
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+workers = {}
+lock = Lock()
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    if request.method != "GET" and (request.headers.get("x-investigation") != "local" or
+            request.headers.get("origin", str(request.base_url).rstrip("/")) != str(request.base_url).rstrip("/")):
+        return JSONResponse({"detail": "仅接受本机页面操作"}, status_code=403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(ValueError)
+async def invalid(request, error):
+    return JSONResponse({"detail": str(error)}, status_code=400)
+
+
+@app.get("/api/form")
+def form():
+    return {"fields": FIELDS, "values": defaults()}
+
+
+def snapshot(task):
+    result = status(task)
+    result["config"] = load(task / "config.json")
+    process = workers.get(task.name)
+    if process and process.poll() is None:
+        result["status"] = "pausing" if (task / "pause").exists() else "running"
+    elif process and process.returncode and result["status"] in ("ready", "created"):
+        result.update(status="failed", message="启动失败，请检查任务目录内的 run.log")
+    return result
+
+
+@app.get("/api/tasks")
+def history():
+    return [snapshot(path.parent) for path in sorted(TASKS.glob("*/config.json"), reverse=True)]
+
+
+@app.post("/api/tasks")
+def new(values: dict[str, str]):
+    return snapshot(create(values))
+
+
+@app.get("/api/tasks/{name}/events")
+async def events(name: str):
+    task = find_task(name)
+    async def stream():
+        previous = None
+        while True:
+            data = json.dumps(await asyncio.to_thread(snapshot, task), ensure_ascii=False)
+            if data != previous:
+                previous = data
+                yield f"data: {data}\n\n"
+            await asyncio.sleep(2)
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@app.post("/api/tasks/{name}/start")
+def start(name: str, limits: dict[str, str]):
+    task = find_task(name)
+    with lock:
+        if snapshot(task)["status"] in ("running", "pausing", "completed") or (task / "output/.pipeline.lock").exists():
+            raise HTTPException(409, "该任务正在运行、已锁定或已完成")
+        if limits:
+            from .survey import validate_config
+            config = load(task / "config.json")
+            for key, value in limits.items():
+                if key not in {"max_http_requests", "max_model_calls", "max_model_tokens", "max_model_estimated_usd"}:
+                    raise ValueError("预算字段无效")
+                config["budget"][key] = float(value) if key.endswith("usd") else int(value)
+            validate_config(config)
+            temp = task / "config.tmp"
+            temp.write_text(json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf8")
+            temp.replace(task / "config.json")
+        with (task / "run.log").open("ab") as log:
+            workers[name] = subprocess.Popen([sys.executable, "-u", "-X", "utf8", "run.py", "resume", name],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return snapshot(task)
+
+
+@app.post("/api/tasks/{name}/pause")
+def pause(name: str):
+    task = find_task(name)
+    if snapshot(task)["status"] != "running":
+        raise HTTPException(409, "任务未运行")
+    (task / "pause").touch()
+    return snapshot(task)
+
+
+@app.get("/files/{name}/{path:path}")
+def file(name: str, path: str):
+    root = (find_task(name) / "output").resolve()
+    target = (root / path).resolve()
+    if (not root.is_relative_to(TASKS.resolve()) or not target.is_relative_to(root) or not target.is_file() or
+            (target.suffix not in {".html", ".csv", ".jsonl", ".json", ".pdf"} and not (
+                target.relative_to(root).parts[:-1] == ("W-09", "discovery", "texts")
+                and target.name.endswith((".xml.txt", ".html.txt")))) or
+            target.relative_to(root).parts[0] not in {"W-09", "W-11", "prominence", "call-budget.json"}):
+        raise HTTPException(404)
+    if any(part.endswith("cache") for part in target.relative_to(root).parts) or any(
+            term in target.name for term in ("ledger", "model-raw", "writing-raw")):
+        raise HTTPException(404)
+    return FileResponse(target, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+
+app.mount("/", StaticFiles(directory=ROOT / "frontend/dist", html=True))

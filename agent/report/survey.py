@@ -1,4 +1,4 @@
-"""Publish a configured survey with its actual sample boundaries."""
+"""Publish verified directed citations and coverage."""
 
 import csv
 from collections import Counter
@@ -14,13 +14,13 @@ from ..profile_review import LEVEL_PRIORITY, material_level
 from ..prominence import AFFILIATION_FILE, ATTEMPTS_FILE, COVERAGE_FILE, POSITIVE_PAPER_SCOPE
 from .survey_evidence import (ATTRIBUTION, NATURE, STATES, citing_evidence, group_publications,
                               representative_evidence, summarize_representatives, web_link)
-from .w11 import CSV_FIELDS, csv_cell
+from .appendix import CSV_FIELDS, csv_cell
 from .synthesis import synthesize, visible_articles
 from .author_audit import build_audit
 
 
-REPORT_FIELDS = (*CSV_FIELDS, "anchor_key", "paper_id", "independent_work_id", "in_sample",
-                 "supports_positive", "selected_for_report", "publication_date", "display_location", "local_pdf", "statement")
+REPORT_FIELDS = (*CSV_FIELDS, "anchor_key", "paper_id", "independent_work_id",
+                 "supports_positive", "selected_for_report", "publication_date", "display_location", "local_pdf", "local_source", "statement")
 RECOGNITION_LABELS = {"CAAI_LANGUAGE_VICE_CHAIR": "中国人工智能学会语言智能专委会副主任委员（历史任职）",
                       "CSAC_EXECUTIVE_COUNCIL": "中国网络空间安全协会常务理事（历史任职）",
                       "GANSU_NATURAL_SCIENCE_SPECIAL": "甘肃省自然科学奖特等奖（主要完成人）",
@@ -78,42 +78,38 @@ def select_positive_papers(representatives, discovery_rows, attempts):
 
 def build(work, destination, *, budget=None):
     selection = read_json(work / "selection.json")
-    coverage = read_json(work / "coverage.json")
-    papers = {p["work_id"]: p for p in read_jsonl(work / "paper-coverage-table.jsonl")}
+    if selection.get("mode") != "directed":
+        raise ValueError("报告只支持定向调查目录。")
+    coverage, papers = {}, {}
     names = {row["key"]: row["anchor"]["title"] for row in selection["representatives"]}
     prominence = destination.parent / "prominence"
     prominence_stats = read_json(path) if (path := prominence / COVERAGE_FILE).is_file() else None
     scoped_prominence = bool(prominence_stats and prominence_stats.get("paper_scope") == POSITIVE_PAPER_SCOPE)
-    acquisition = ({row["work"]["id"].rsplit("/", 1)[-1]: row for row in read_json(path)}
-                   if (path := work / "acquisition.json").is_file() else {})
     evidence = citing_evidence(work, names, papers, prominence, include_prominence=scoped_prominence)
     discovery = work / "discovery"
     additional = read_json(discovery / "acquisition.json") if (discovery / "acquisition.json").is_file() else []
-    all_acquisitions = {**acquisition, **{r["work"]["id"].rsplit("/", 1)[-1]: r for r in additional}}
-    group_publications(evidence, all_acquisitions, papers)
+    acquisition = {r["work"]["id"].rsplit("/", 1)[-1]: r for r in additional}
+    by_pair = {(r["anchor_key"], r["work"]["id"].rsplit("/", 1)[-1]): r["fulltext"] for r in additional}
+    group_publications(evidence, acquisition, papers)
     teacher_id = selection["teacher"].get("openalex_id")
-    teacher_papers = {pid for pid, record in all_acquisitions.items() if teacher_id and any(
+    teacher_papers = {pid for pid, record in acquisition.items() if teacher_id and any(
         ((a.get("author") or {}).get("id") or "").rsplit("/", 1)[-1] == teacher_id
         for a in record["work"].get("authorships") or [])}
-    followups = read_json(path) if "classification" not in coverage and (path := work / "source-followup.json").is_file() else {}
     for row in evidence:
         details = row["details"]
         if row["paper_id"] in teacher_papers:
             details["teacher_openalex_id"] = teacher_id
-        info = all_acquisitions.get(row["paper_id"], {}).get("fulltext", {})
+        info = by_pair.get((row["anchor_key"], row["paper_id"]), {})
         if reason := info.get("reason"):
             details["acquisition_reason"] = reason
         if detail := info.get("detail"):
             details["acquisition_detail"] = detail
         if attempts := info.get("attempts"):
             details["acquisition_outcomes"] = sorted({str(attempt.get("outcome", "")) for attempt in attempts} - {""})
-        if links := followups.get(row["id"], {}).get("checked_sources"):
-            details["checked_sources"] = list(filter(None, map(web_link, links)))
     originals = representative_evidence(work, selection)
     representatives = summarize_representatives(selection, evidence, originals, papers)
     positive_papers = {row["independent_work_id"] for row in evidence
                        if row["supports_positive"] and row["eligible_for_selection"]}
-    positive_sample = {row["independent_work_id"] for row in evidence if row["in_sample"] and row["supports_positive"]}
     if (discovery / "coverage.json").is_file():
         stats = read_json(discovery / "coverage.json")
         for rep in representatives:
@@ -122,14 +118,13 @@ def build(work, destination, *, budget=None):
                                  "selected_pairs": len(additional),
                                  "distinct_positive_papers": len({r["independent_work_id"] for r in evidence
                                     if r["line"] == "DIRECTED_DISCOVERY" and r["supports_positive"]})}
-    paper_outcomes = Counter(a["status"] for rep in representatives for a in rep["articles"] if a["in_sample"])
     summary = {**coverage, "teacher": selection["teacher"], "scope": selection["scope"],
-               "sample_size": len(papers), "representatives": [{k: v for k, v in rep.items() if k != "articles"}
+               "representatives": [{k: v for k, v in rep.items() if k != "articles"}
                                                                for rep in representatives],
-               "distinct_positive_papers": len(positive_papers), "distinct_positive_sample_papers": len(positive_sample),
+               "distinct_positive_papers": len(positive_papers),
                "positive_papers_with_teacher": len({r["independent_work_id"] for r in evidence
                     if r["supports_positive"] and r["eligible_for_selection"] and r["paper_id"] in teacher_papers}),
-               "sample_paper_outcomes": dict(paper_outcomes)}
+               }
     if "sources" in selection:
         summary["sources"] = selection["sources"]
     if "representative_selection_policy" in selection:
@@ -137,13 +132,14 @@ def build(work, destination, *, budget=None):
     if (path := work / "source-coverage.json").is_file():
         summary["source_coverage"] = read_json(path)
     if selection.get("sources", {}).get("openalex_grobid_fallback"):
-        summary["grobid_fallback"] = {pid: attempt for pid in papers
-                                      if (path := work / "parsed" / f"{pid}.json").is_file()
+        summary["grobid_fallback"] = {f"{key}/{pid}": attempt for row in additional
+                                      for key, pid in [(row["anchor_key"], row["work"]["id"].rsplit("/", 1)[-1])]
+                                      if (path := discovery / key / "parsed" / f"{pid}.json").is_file()
                                       and (attempt := read_json(path).get("grobid"))}
     if (path := work / "representative-source-status.json").is_file():
         summary["representative_sources"] = read_json(path)
     if "sources" in selection and acquisition:
-        fulltexts = [row["fulltext"] for row in acquisition.values()]
+        fulltexts = list(by_pair.values())
         summary["fulltext_sources"] = {
             "acquired": dict(sorted(Counter(row["source"] for row in fulltexts if row["status"] == "FULLTEXT").items())),
             "attempted_routes": dict(sorted(Counter(attempt["source"] for row in fulltexts if not row.get("reused_snapshot")
@@ -187,8 +183,8 @@ def build(work, destination, *, budget=None):
     if final:
         summary["positive_selection"] = final
     summary["published_citation_records"] = len(published)
-    summary["excluded_sample_papers"] = len(papers) - len({r["paper_id"] for r in published if r["in_sample"]})
-    writing = synthesize(destination, representatives, published, budget)
+    summary["focus"] = selection.get("focus", {})
+    writing = synthesize(destination, representatives, published, budget, summary["focus"])
     for rep in representatives:
         rep["overview_ids"] = {r["id"] for r in published if r["anchor_key"] == rep["key"]}
     summary["writing"] = {k: writing[k] for k in ("report_policy", "model", "input_sha256")}
@@ -227,7 +223,7 @@ def main():
     parser.add_argument("--survey-run", type=Path, required=True)
     root = parser.parse_args().survey_run.resolve()
     state = read_json(root / "pipeline.json")
-    if state.get("mode") != "survey" or "prominence" not in state["completed"] or (root / ".pipeline.lock").exists():
+    if state.get("mode") != "directed" or "prominence" not in state["completed"] or (root / ".pipeline.lock").exists():
         parser.error("请使用已完成声望核验且没有正在运行的调查目录。")
     destination = root / "W-11-synthesis"
     original = read_json(root / "call-budget.json")

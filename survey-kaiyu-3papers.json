@@ -7,7 +7,6 @@
   "scope": {
     "representative_years": [2020, 2026],
     "representative_count": 3,
-    "citations_per_work": 5,
     "citing_from": "2022-01-01",
     "citing_to": "2026-12-11"
   },
@@ -18,7 +17,7 @@
     "openalex_grobid_fallback": false
   },
   "positive_discovery": {
-    "per_work": 4,
+    "per_work": 3,
     "target_per_work": 5,
     "target_overrides": {},
     "paragraphs": 5,

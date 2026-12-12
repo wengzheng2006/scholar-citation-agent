@@ -13,11 +13,12 @@ from urllib.parse import urlencode, urljoin, urlsplit
 import fitz
 
 from .fetch import FetchClient, FetchError
+from .fetch.paper import PaperFetch
 from .representatives_w06 import doi_value, norm_title
 from .smoke_w03 import write_json
 
 
-FIELDS = "id,doi,display_name,publication_date,publication_year,type,locations,best_oa_location,primary_location,open_access,authorships,cited_by_count"
+FIELDS = "id,doi,display_name,publication_date,publication_year,type,locations,best_oa_location,primary_location,open_access,authorships,cited_by_count,has_content"
 PAPER_TYPES = {"article", "preprint", "book-chapter", "review", "dissertation", "proceedings-article",
                "conference-paper", "data-paper"}
 ANCHOR_DATES = {"lgesql": "2021-08-01", "reviewer": "2024-05-20", "scieval": "2024-03-24",
@@ -153,6 +154,22 @@ def pdf_title_matches(doc, title):
 
 
 def retrieve(client, candidate, output, *, version_family=None, source_order=None):
+    if isinstance(client, PaperFetch):
+        return _retrieve(client, candidate, output, version_family, source_order)
+    fetch = PaperFetch(client, candidate["work"], source_order, family=version_family)
+    cached = fetch.preferred()
+    if cached:
+        result = cached_pdf(fetch, candidate, output, cached)
+        if result["status"] == "FULLTEXT":
+            return fetch.finish(result, cached)
+    return fetch.finish(_retrieve(fetch, candidate, output, version_family, source_order))
+
+
+def cached_pdf(fetch, candidate, output, cached):
+    return _retrieve(fetch, candidate, output, None, None, cached)
+
+
+def _retrieve(client, candidate, output, version_family, source_order, cached=None):
     work, preferred = candidate["work"], candidate.get("format_slot")
     attempts = []
     queue = routes(work, preferred)
@@ -163,7 +180,9 @@ def retrieve(client, candidate, output, *, version_family=None, source_order=Non
         queue = [route for route in queue if (route[0] == "arXiv") == (version_family == "preprint")]
     wid = work["id"].rsplit("/", 1)[-1]
     seen = set()
-    while queue and len(attempts) < 8:
+    if cached:
+        queue = [(cached[0], "pdf", cached[1].url)]
+    while queue and len(attempts) < 8 and not client.expired:
         source, mode, url = queue.pop(0)
         if url in seen:
             continue
@@ -171,12 +190,12 @@ def retrieve(client, candidate, output, *, version_family=None, source_order=Non
         attempt = {"source": source, "url": url}
         attempts.append(attempt)
         try:
-            res = client.get(url)
+            res = cached[1] if cached else client.get(url)
         except (FetchError, ValueError) as exc:
             status = getattr(exc, "status", None)
             attempt.update(outcome=f"HTTP_{status}" if status else getattr(exc, "reason", "INVALID_URL"), http_status=status)
             continue
-        attempt.update(http_status=res.status, size=len(res.body), effective_url=res.url)
+        attempt.update(cache_hit=getattr(res, "from_cache", False), http_status=res.status, size=len(res.body), effective_url=res.url)
         if res.status == 202:
             attempt.update(outcome="HTTP_202_PENDING_EMPTY" if not res.body else "HTTP_202_PENDING")
             continue
@@ -212,7 +231,7 @@ def retrieve(client, candidate, output, *, version_family=None, source_order=Non
         suffix = ARXIV.search(res.url)
         version = ("arXiv:" + suffix[1] + (suffix[2] or "（URL 未标版本号，已冻存文件摘要）")) if suffix else (
             "已出版会议版" if source in {"ACL", "AAAI", "ISCA"} else "公开 PDF（版本未声明）")
-        return {"status": "FULLTEXT", "source": source, "version_read": version, "pages": pages,
+        return {"status": "FULLTEXT", "source": source, "version_read": version, "format": "PDF", "pages": pages,
                 "path": path.relative_to(output).as_posix(), "sha256": hashlib.sha256(res.body).hexdigest(), "attempts": attempts}
     return {"status": "NO_FULLTEXT", "reason": "PUBLIC_SOURCES_EXHAUSTED" if attempts else "NO_PUBLIC_ROUTE", "attempts": attempts}
 

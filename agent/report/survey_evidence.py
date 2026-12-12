@@ -1,6 +1,6 @@
 """Organize a survey around reviewed evidence and distinct citing publications."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from functools import cache
 from urllib.parse import urlsplit
 
@@ -10,7 +10,7 @@ from ..llm.evaluate import read_json, read_jsonl
 from ..llm.review_queue import POSITIVE
 from ..llm.survey_citation import CLASSIFIED, LEGACY_REVIEWED, is_confirmed_positive
 from ..prominence import AUTO_REVIEW_FILE, REVIEW_FILE
-from .w11 import sample_rows
+from .appendix import citation_rows
 
 
 NATURE = {"ADOPT": "方法采用", "EXTEND": "方法扩展", "PRAISE": "明确肯定", "RESOURCE_REUSE": "资源复用",
@@ -60,14 +60,10 @@ def complete_positive(row):
 
 
 def citing_evidence(work, names, papers, prominence, *, include_prominence=True):
-    from ..positive_discovery import discovery_records, sample_selection_scope
+    from ..positive_discovery import discovery_records
 
-    raw = read_jsonl(work / "evidence-table.jsonl")
-    directed = discovery_records(work)
-    directed_ids = {r["id"] for r in directed}
-    sample_scope = sample_selection_scope(work)
-    metadata = {**papers, **{r["work_id"]: r for r in directed}}
-    records = [*raw, *directed]
+    records = discovery_records(work)
+    metadata = {r["work_id"]: r for r in records}
     cases = optional_rows(prominence / "prominence-evidence.jsonl") if include_prominence else []
     reviews = ({r["candidate_id"]: r for name in (REVIEW_FILE, AUTO_REVIEW_FILE)
                 for r in optional_rows(prominence / name)} if cases else {})
@@ -78,19 +74,13 @@ def citing_evidence(work, names, papers, prominence, *, include_prominence=True)
         path = work / "parsed" / f"{paper_id}.json"
         return {p["paragraph_number"]: p.get("pdf_page") for p in read_json(path)["paragraphs"]} if path.is_file() else {}
 
-    for record, row in zip(records, sample_rows(records, metadata, names), strict=True):
+    for record, row in zip(records, citation_rows(records, metadata, names), strict=True):
         pid = record["work_id"]
-        in_sample = record["id"] not in directed_ids
         loc = row["location"]
         paragraph = loc.get("paragraph_number") if isinstance(loc, dict) else None
         pdf_page = loc.get("pdf_page") if isinstance(loc, dict) else None
-        if in_sample and (record.get("evidence") or {}).get("source_pdf"):
-            pdf_page = paragraphs(pid).get(paragraph)
         row.update(anchor_key=record["anchor_key"], paper_id=pid, publication_date=metadata[pid].get("publication_date"),
-                   display_location=display_location(loc, pdf_page), source_url=web_link(row["source_url"]),
-                   in_sample=in_sample)
-        if not in_sample:
-            row.update(line="DIRECTED_DISCOVERY", source_record="../W-09/discovery/evidence-table.jsonl")
+                   display_location=display_location(loc, pdf_page), source_url=web_link(row["source_url"]))
         if method := record.get("method_binding"):
             row["details"]["method_binding"] = method
         if citation := (record.get("evidence") or {}).get("citation_sentence"):
@@ -105,22 +95,23 @@ def citing_evidence(work, names, papers, prominence, *, include_prominence=True)
         if binding := record.get("evaluation_binding"):
             row["details"]["evaluation_binding"] = binding
             row.update(evaluation_attribution=record["evaluation_attribution"], personal_evaluation=False)
-        if pdf := (record.get("evidence") or {}).get("source_pdf"):
+        proof = record.get("evidence") or {}
+        if proof.get("source_format") in ("XML", "HTML") and proof.get("source_file"):
+            row["local_source"] = "../W-09/" + proof["source_file"]
+            row["details"]["source_format"] = proof["source_format"]
+        if pdf := proof.get("source_pdf"):
             if (work / pdf).is_file():
                 row["local_pdf"] = f"../W-09/{pdf}" + (f"#page={pdf_page}" if pdf_page else "")
         if "classification_policy" in record:
             row["details"]["classification_policy"] = record["classification_policy"]
             row["details"]["uses"] = [{**use, "display_location": display_location(
-                use, paragraphs(pid).get(use["paragraph_number"]) if in_sample else use.get("pdf_page"))}
+                use, use.get("pdf_page"))}
                 for use in record["uses"]]
         row["supports_positive"] = bool(is_confirmed_positive(record) and complete_positive(row))
-        row["eligible_for_selection"] = (not in_sample or sample_scope is None or (row["anchor_key"], pid) in sample_scope)
+        row["eligible_for_selection"] = True
         if row["id"] in by_id:
             raise ValueError(f"Duplicate citation evidence ID: {row['id']}")
         by_id[row["id"]] = row
-    for paper in papers.values():
-        if not paper["evidence_ids"] or any(eid not in by_id for eid in paper["evidence_ids"]):
-            raise ValueError(f"Missing citation evidence for sampled paper: {paper['work_id']}")
 
     for case in cases:
         anchor, pid, eid = case["anchor"], case["paper_id"], case["id"]
@@ -155,11 +146,8 @@ def citing_evidence(work, names, papers, prominence, *, include_prominence=True)
                            "official_identity_sources": [p["official_identity"] for p in proofs if p.get("official_identity")],
                            "honor_sources": honors, "honors": [h["label"] for h in honors] or author["honors"]})
         row["prominence"] = people
-        if not row["in_sample"] or (people and not row.get("joint_objects")):
-            row["joint_mention"] = case["joint_mention"]
-            row["joint_objects"] = case["joint_objects"]
-            row["evaluation_attribution"] = case["evaluation_attribution"]
-            row["personal_evaluation"] = False
+        row.update(joint_mention=case["joint_mention"], joint_objects=case["joint_objects"],
+                   evaluation_attribution=case["evaluation_attribution"], personal_evaluation=False)
     return list(by_id.values())
 
 
@@ -196,30 +184,14 @@ def per_work(rows, papers):
         grouped[row["independent_work_id"]].append(row)
     articles = []
     for records in grouped.values():
-        sample = [row for row in records if row["in_sample"]]
         reviewed = {}
         for row in records:
             if row["supports_positive"]:
                 passage = (" ".join(row["quote"].split()).casefold(), tuple(sorted(row["nature"])))
                 if passage not in reviewed or any(author["positive_supported"] for author in row.get("prominence", [])):
                     reviewed[passage] = row
-        observed = sample or records
-        status = "POSITIVE" if reviewed else "OUTSIDE_SAMPLE"
-        if sample and not any(row["supports_positive"] for row in sample):
-            sample_papers = [papers[row["paper_id"]] for row in sample]
-            if not any(p["final_fulltext"] for p in sample_papers):
-                status = "NO_FULLTEXT"
-            elif not any(p["context_located"] for p in sample_papers):
-                status = "LOCATE_FAILED"
-            elif any(row["attribution"] != "ATTRIBUTED" or not row["nature"] or row["verification_status"] != "FULLTEXT"
-                     for row in sample):
-                status = "PURPOSE_UNKNOWN"
-            elif all(row["details"]["review_status"] in CLASSIFIED_STATUSES and not row["details"].get("positive_for_report")
-                     for row in sample):
-                status = "CHECKED_NON_POSITIVE"
-            else:
-                status = "NO_CONFIRMED_POSITIVE"
-        articles.append({"title": observed[0]["citing_work"], "in_sample": bool(sample), "status": status,
+        observed = records
+        articles.append({"title": observed[0]["citing_work"], "status": "POSITIVE" if reviewed else "UNCONFIRMED",
                          "positives": list(reviewed.values()), "records": observed, "all_records": records})
     return articles
 
@@ -269,14 +241,9 @@ def summarize_representatives(selection, rows, representative_rows, papers):
     summaries = []
     for work in selection["representatives"]:
         key = work["key"]
-        sampled = [p for p in papers.values() if p["anchor_key"] == key]
         articles = per_work(by_anchor[key], papers)
         summaries.append({**work, "title": work["anchor"]["title"], "selection_id": f"R-{key}",
                           "contribution": proof.get(f"R-{key}-C"), "authorship": proof.get(f"R-{key}-A"),
-                          "sampled": len(sampled),
-                          "with_fulltext": sum(p["final_fulltext"] for p in sampled),
-                          "located": sum(p["context_located"] for p in sampled),
-                          "sampling": selection["per_anchor"][key], "articles": articles,
-                          "statuses": dict(Counter(a["status"] for a in articles if a["in_sample"])),
+                          "articles": articles,
                           "positive_papers": sum(bool(a["positives"]) for a in articles)})
     return summaries
