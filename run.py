@@ -335,11 +335,13 @@ def main(argv=None):
         return subprocess.call([sys.executable, "-m", TOOLS[tool.name], *tool.args], cwd=ROOT)
 
     parser = argparse.ArgumentParser(description="依次抽样、取全文、定位、大模型分类、汇总证据、核验作者声望并生成报告。",
-                                     epilog="用 run.py tools --help 查看独立工具。")
+                                     epilog=("用 python -m pip install -r requirements.txt 安装依赖，在 .env 中设置 DEEPSEEK_API_KEY。"
+                                             "运行 python run.py all --config survey-kaiyu-3papers.json 开始在线调查。"
+                                             "用 run.py tools --help 查看独立工具。"))
     parser.add_argument("stage", nargs="?", choices=("all", *DISCOVERY_STAGES), default="all",
                         help="默认运行全部阶段。在线模式的 review 汇总证据，单独运行时须先完成前序阶段。")
     parser.add_argument("--runs", type=Path, default=ROOT / "runs", help="冻结输入目录，默认是项目 runs。")
-    parser.add_argument("--config", type=Path, help="教师与调查范围的 JSON 配置，参见 survey.example.json。")
+    parser.add_argument("--config", type=Path, help="教师与调查范围的 JSON 配置，参见 survey-kaiyu-3papers.json。")
     parser.add_argument("--prominence-config", type=Path, help="声望核验规则与名录快照，新调查默认使用 data/prominence/survey-rules.json。")
     parser.add_argument("--output", type=Path, help="输出目录，配置调查默认写入 runs-survey。")
     parser.add_argument("--live", action="store_true", help="对旧的固定样本执行在线模式。配置调查默认联网。")
