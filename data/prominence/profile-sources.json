@@ -1,0 +1,123 @@
+[
+  {
+    "url": "https://en.westlake.edu.cn/faculty/yefeng-zheng.html",
+    "byline": "Yefeng Zheng",
+    "subject": "Yefeng Zheng",
+    "basis": "Tencent Jarvis Lab",
+    "claims": [
+      {
+        "label": "IEEE_FELLOW",
+        "quote": "He is a fellow of Institute of Electrical and Electronics Engineers (IEEE)"
+      },
+      {
+        "label": "AIMBE_FELLOW",
+        "quote": "a fellow of American Institute for Medical and Biological Engineering (AIMBE)"
+      }
+    ]
+  },
+  {
+    "url": "https://sheffield.ac.uk/ijc/people/academic-staff/mike-thelwall",
+    "byline": "Mike Thelwall",
+    "subject": "Mike Thelwall",
+    "basis": "University of Sheffield",
+    "claims": [
+      {
+        "label": "PRICE_MEDAL",
+        "quote": "in 2015 I received the de Solla Price Medal for scientometrics."
+      }
+    ]
+  },
+  {
+    "url": "https://awards.acm.org/binaries/content/assets/press-releases/2019/october/distinguished-members-2019.pdf",
+    "byline": "Luo Si",
+    "subject": "Luo Si",
+    "basis": "Alibaba Group",
+    "claims": [
+      {
+        "label": "ACM_DISTINGUISHED_MEMBER",
+        "quote": "Luo Si Alibaba Group Inc."
+      }
+    ],
+    "page": 4,
+    "heading": "ACM RECOGNIZES 2019 DISTINGUISHED MEMBERS"
+  },
+  {
+    "url": "https://aclanthology.org/P14-1000.pdf",
+    "byline": "Hua Wu",
+    "subject": "Hua Wu",
+    "basis": "Baidu",
+    "claims": [
+      {
+        "label": "ACL_PROGRAM_CHAIR",
+        "quote": "Program Committee Chairs Kristina Toutanova, Microsoft Research Hua Wu, Baidu"
+      }
+    ],
+    "page": 7,
+    "heading": "ACL 2014"
+  },
+  {
+    "url": "https://scst.suda.edu.cn/12/02/c30767a528898/page.htm",
+    "byline": "Min Zhang",
+    "subject": "张民",
+    "basis": "minzhang@suda.edu.cn",
+    "claims": [
+      {
+        "label": "NSFC_DISTINGUISHED_YOUNG",
+        "quote": "国家杰青，国家“百千万人才”，国家有突出贡献中青年专家"
+      }
+    ]
+  },
+  {
+    "url": "https://engineering.yale.edu/research-and-faculty/faculty-directory/arman-cohan",
+    "byline": "Arman Cohan",
+    "subject": "Arman Cohan",
+    "basis": "Yale",
+    "claims": [
+      {
+        "label": "EMNLP_BEST_PAPER",
+        "quote": "EMNLP 2017 Best Long Paper Award (2017)"
+      },
+      {
+        "label": "NSF_CAREER",
+        "quote": "NSF CAREER Award (2026)"
+      }
+    ]
+  },
+  {
+    "url": "https://www.thss.tsinghua.edu.cn/faculty/wenlijie.htm",
+    "byline": "Lijie Wen",
+    "subject": "闻立杰",
+    "basis": "wenlj@tsinghua.edu.cn",
+    "claims": [
+      {
+        "label": "CBPM_STEERING_CHAIR",
+        "quote": "中国业务流程管理大会CBPM指导委员会执行主席"
+      }
+    ]
+  },
+  {
+    "url": "https://web.suda.edu.cn/zhli13/",
+    "byline": "Zhenghua Li",
+    "subject": "李正华",
+    "basis": "zhli13@suda.edu.cn",
+    "claims": [
+      {
+        "label": "COLING_BEST_PAPER",
+        "quote": "COLING-2022 Best Long Paper 通讯作者"
+      }
+    ],
+    "basis_text": "zhli13 at suda dot edu dot cn"
+  },
+  {
+    "url": "https://szs.siat.ac.cn/siat/2025-02/21/article_2025040206131232658.html",
+    "byline": "Min Yang",
+    "subject": "杨敏",
+    "basis": "min.yang@siat.ac.cn",
+    "claims": [
+      {
+        "label": "CCF_NLP_YOUNG_AWARD",
+        "quote": "获得2024年度CCF自然语言处理专委会“青年新锐奖”"
+      }
+    ]
+  }
+]

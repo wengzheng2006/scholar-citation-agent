@@ -9,6 +9,9 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 
+REPRESENTATIVE_SELECTION_POLICY = "openalex-leadership-tier-v1"
+
+
 def validate_fields(obj, required, optional, label):
     if not isinstance(obj, dict):
         raise ValueError(f"{label} 必须是 JSON 对象。")
@@ -24,15 +27,40 @@ def identifier(value, pattern, label):
     return value.strip().rstrip("/").rsplit("/", 1)[-1].upper()
 
 
+def discovery_settings(settings):
+    validate_fields(settings, (), ("per_work", "paragraphs", "live_contexts", "target_per_work", "target_overrides",
+                                   "backfill_limits"),
+                    "positive_discovery")
+    for key, default in (("per_work", 16), ("paragraphs", 5), ("target_per_work", 5)):
+        value = settings.setdefault(key, default)
+        if type(value) is not int or value < 1:
+            raise ValueError(f"positive_discovery.{key} 须为正整数。")
+    if type(settings.setdefault("live_contexts", False)) is not bool:
+        raise ValueError("positive_discovery.live_contexts 须为 true 或 false。")
+    overrides = settings.setdefault("target_overrides", {})
+    if (not isinstance(overrides, dict)
+            or any(not re.fullmatch(r"W[1-9]\d*", key) or type(value) is not int or value < 1
+                   for key, value in overrides.items())):
+        raise ValueError("positive_discovery.target_overrides 须以 OpenAlex 作品 ID 指定正整数配额。")
+    # Legacy survey configurations remain readable, with no way to bypass screening.
+    settings.pop("backfill_limits", None)
+    return settings
+
+
 def read_config(path):
     from .call_budget import validate_budget
+    from .passage_ranking import ranking_settings
     from .survey_sources import source_settings
 
     config = json.loads(path.read_text(encoding="utf-8-sig"))
-    validate_fields(config, ("teacher", "scope"), ("sources", "budget"), "调查配置")
+    validate_fields(config, ("teacher", "scope"), ("sources", "budget", "passage_reranking", "positive_discovery"), "调查配置")
+    if "positive_discovery" in config:
+        discovery_settings(config["positive_discovery"])
     if "sources" in config:
         config["sources"] = source_settings(config["sources"])
     validate_budget(config.get("budget", {}))
+    if "passage_reranking" in config:
+        config["passage_reranking"] = ranking_settings(config["passage_reranking"], path.parent)
     teacher, scope = config["teacher"], config["scope"]
     patterns = {"openalex_id": r"A[1-9]\d*", "orcid": r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]",
                 "semantic_scholar_id": r"[1-9]\d*"}
@@ -253,7 +281,9 @@ def representatives(index, teacher, scope):
                                        {"first": 2, "last": 1}.get(a.get("author_position"), 0) for a in own)
             matching.append(work)
     ranked, _ = ranked_candidates(matching, "0000-12-31", set())
-    ranked.sort(key=lambda work: (-work["teacher_role"], -work["cited_by_count"], not work["oa_hint"], work["id"]))
+    # The role score identifies the display label. First, last and corresponding
+    # authorship all qualify for the same selection tier.
+    ranked.sort(key=lambda work: (work["teacher_role"] == 0, -work["cited_by_count"], not work["oa_hint"], work["id"]))
     if ids := scope.get("representative_ids"):
         by_id = {wid.rsplit("/", 1)[-1]: work for work in ranked for wid in work["version_work_ids"]}
         if missing := set(ids) - by_id.keys():
@@ -326,7 +356,9 @@ def select_survey(config, output, *, budget=None, partial=False):
                 filters = f"cites:{ids},from_publication_date:{earliest},to_publication_date:{latest}"
                 oa_rows, providers[provider] = index.collect_works(key, filters, partial=partial)
             else:
-                edges, providers[provider] = s2_citing_pool(client, output / "s2-snapshots", key, anchor, partial=partial)
+                edges, providers[provider] = s2_citing_pool(
+                    client, output / "s2-snapshots", key, anchor,
+                    partial=partial and "positive_discovery" not in config)
         bounded = [{**row, "index_sources": ["openalex"]} for row in oa_rows
                    if earliest <= (row.get("publication_date") or "") <= latest]
         if "semantic_scholar" in requested:
@@ -349,5 +381,8 @@ def select_survey(config, output, *, budget=None, partial=False):
     if not partial and not selected and any(all(p["status"] == "FAILED" for p in group["providers"].values())
                                             for group in coverage.values()):
         raise ValueError("已选择的引用索引未提供可用结果，请检查 source-coverage.json 后用同一目录重试。")
-    write_json(output / "selection.json", {"teacher": teacher, "scope": scope, "representatives": anchors,
-               "sources": sources, "sample_size": len(selected), "per_anchor": sampling, "selected": selected})
+    selection = {"teacher": teacher, "scope": scope, "representatives": anchors, "sources": sources,
+                 "sample_size": len(selected), "per_anchor": sampling, "selected": selected}
+    if not scope.get("representative_ids"):
+        selection["representative_selection_policy"] = REPRESENTATIVE_SELECTION_POLICY
+    write_json(output / "selection.json", selection)

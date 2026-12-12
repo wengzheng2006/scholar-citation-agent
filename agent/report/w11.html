@@ -113,7 +113,7 @@ tr{break-inside:avoid}
   <div class="summary">
     <article class="finding">
       <h3>代表性抽样<span class="strength">限于样本</span></h3>
-      <p>{% if frozen_sample %}在 50 篇分层样本的已核查范围内，未发现符合条件的正向证据。样本集中于 2026 年（{{ coverage.years["2026"] }}/{{ coverage.sample_size }}，{{ "%.0f"|format(100 * coverage.years["2026"] / coverage.sample_size) }}%），2022 至 2025 年各 4 篇。{% else %}在 {{ coverage.sample_size }} 篇分层样本的已核查范围内，经人工复核确认 {{ coverage.review.positive_publishable }} 条正向证据。{% endif %}{{ evidence_id("C01") }} {{ evidence_id("C04") }}</p>
+      <p>{% if frozen_sample %}在 50 篇分层样本的已核查范围内，未发现符合条件的正向证据。样本集中于 2026 年（{{ coverage.years["2026"] }}/{{ coverage.sample_size }}，{{ "%.0f"|format(100 * coverage.years["2026"] / coverage.sample_size) }}%），2022 至 2025 年各 4 篇。{% else %}在 {{ coverage.sample_size }} 篇分层样本的已核查范围内，大模型判定 {{ coverage.sample_scope.positive_evidence }} 条有原文支持的正向证据。{% endif %}{{ evidence_id("C01") }} {{ evidence_id("C04") }}</p>
     </article>
     <article class="finding">
       <h3>方法沿用<span class="strength">逐例全文确认</span></h3>
@@ -168,7 +168,7 @@ tr{break-inside:avoid}
     <ul>
       <li><strong>样本边界。</strong>结果限于上述 50 篇分层样本。2022 至 2025 年各 4 篇，2026 年 34 篇。{% if frozen_sample %}6 篇缺可核查全文，另 1 篇全文已取得但正文位置未核实。{% else %}{{ coverage.fulltext_line.remaining_without_fulltext }} 篇缺可核查全文，另 {{ coverage.fulltext_line.after_source_followup.numerator - coverage.semantic_line.final_location_of_acquired.numerator }} 篇全文已取得但正文位置未核实。{% endif %}{{ evidence_id("C01") }} {{ evidence_id("C02") }} {{ evidence_id("C03") }}</li>
       <li><strong>定向检索。</strong>SciEval 的 S2 被引池未扫描。正式 DOI 返回 404，改用预印本标识及小分页仍未取得数据。44 篇关键词命中中有 7 篇缺可核查全文，含 TFFSQL 和 GS-SQL。{{ evidence_id("C05") }}</li>
-      <li><strong>自动判定。</strong>自动归属覆盖有限，无法独立支撑发表结论。本批按规则全检正向与待核项，对其余已归属项固定种子抽检{% if frozen_sample %}，并补查潜在遗漏。93.0% 是流程归属覆盖。{% else %}。{% endif %}{{ evidence_id("C03") }} {{ evidence_id("C04") }}</li>
+      <li><strong>自动判定。</strong>{% if frozen_sample %}自动归属覆盖有限，无法独立支撑发表结论。本批按规则全检正向与待核项，对其余已归属项固定种子抽检，并补查潜在遗漏。93.0% 是流程归属覆盖。{% else %}大模型依据正文和参考条目判断归属与用途，报告保存原文、判定理由与补查记录。{% endif %}{{ evidence_id("C03") }} {{ evidence_id("C04") }}</li>
     </ul>
   </section>
 </section>
@@ -221,9 +221,9 @@ tr{break-inside:avoid}
       <tbody><tr><td>{{ nature_counts.get("BACKGROUND", 0) }} 条{% if nature_total %}（{{ "%.0f"|format(100 * nature_counts.get("BACKGROUND", 0) / nature_total) }}%）{% endif %}</td><td>{{ nature_counts.get("RESOURCE_REUSE", 0) }} 条</td><td>{{ nature_counts.get("BASELINE", 0) }} 条</td><td>{{ nature_counts.get("NEGATIVE", 0) }} 条</td></tr></tbody>
     </table>
     {% if frozen_sample %}
-    <p class="scope-note">本批已归属记录以背景提及为主。五篇代表作中三篇分别是评估研究、评测基准和公开模型，常见引用形态分别是相关工作提及、使用基准评测和使用现成模型。这些用途解释了本批已核查记录中为何未见符合条件的正向证据。{{ evidence_id("C01") }} {{ evidence_id("C03") }}</p>
+    <p class="scope-note">本批已归属记录以背景提及为主。五篇代表作中三篇分别是评估研究、评测基准和公开模型，常见引用形态分别是相关工作提及、使用基准评测和使用现成模型。{% if frozen_sample %}这些用途解释了本批已核查记录中为何未见符合条件的正向证据。{% endif %}{{ evidence_id("C01") }} {{ evidence_id("C03") }}</p>
     {% endif %}
-    <p class="scope-note">正向须有全文、归属成立，经人工复核确认属于方法采用（<code>ADOPT</code>）、扩展（<code>EXTEND</code>）或明确正面评价（<code>PRAISE</code>）。背景只供介绍，资源复用只证明使用了资源，基线只作对照，负面记录的是局限。这四类均不计入正向。{{ evidence_id("C04") }}</p>
+    <p class="scope-note">{% if frozen_sample %}正向须有全文、归属成立，经人工复核确认属于方法采用（<code>ADOPT</code>）、扩展（<code>EXTEND</code>）或明确正面评价（<code>PRAISE</code>）。背景只供介绍，资源复用只证明使用了资源，基线只作对照，负面记录的是局限。这四类均不计入正向。{% else %}本批正向影响包括有原文证据的方法采用、方法扩展、明确肯定和资源复用。{% endif %}{{ evidence_id("C04") }}</p>
     {% for row in negatives %}
     <article class="negative-case scope-note" id="{{ row.id }}">
       <p><strong>负面证据 · NEGATIVE</strong> <a class="id" href="{{ row.source_url }}">[{{ row.id }}]</a></p>

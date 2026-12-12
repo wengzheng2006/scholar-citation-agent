@@ -1,0 +1,46 @@
+{
+  "captured_on": "2026-12-10",
+  "source_url": "https://www.kva.se/en/news/the-nobel-prize-in-chemistry-2024/",
+  "coverage": "瑞典皇家科学院官方公告 · 2024 年诺贝尔化学奖",
+  "source_sha256": "726bfa1e57af91ee4365c0ece1135831dda675494c1f11c676ff6eb9108b88da",
+  "entries": [
+    {
+      "name": "David Baker",
+      "aliases": [],
+      "year": 2024,
+      "affiliation": "University of Washington",
+      "quote": "David Baker, University of Washington",
+      "affiliations": [
+        "Univ. of Washington"
+      ],
+      "bindable": true
+    },
+    {
+      "name": "Demis Hassabis",
+      "aliases": [],
+      "year": 2024,
+      "affiliation": "Google DeepMind",
+      "quote": "Demis Hassabis, Google DeepMind",
+      "bindable": true
+    },
+    {
+      "name": "John Jumper",
+      "aliases": [
+        "John M. Jumper"
+      ],
+      "year": 2024,
+      "affiliation": "Google DeepMind",
+      "quote": "John Jumper, Google DeepMind",
+      "bindable": true
+    }
+  ],
+  "enrichment": {
+    "version": "roster-enrichment-v1",
+    "enriched_on": "2026-12-11",
+    "names_cleaned": 0,
+    "entries_with_aliases": 1,
+    "entries_with_affiliation_variants": 1,
+    "entries_with_field": 0,
+    "scope": "仅新增 aliases / affiliations / field / bindable，未改动来源字段"
+  }
+}

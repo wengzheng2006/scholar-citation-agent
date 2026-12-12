@@ -1,0 +1,497 @@
+{
+  "captured_on": "2026-12-10",
+  "source_url": "https://www.nationalacademies.org/news/national-academy-of-engineering-elects-67-members-and-11-foreign-associates",
+  "coverage": "美国国家工程院 2014 年新成员与外籍成员公告",
+  "source_sha256": "eb51794ccf41e89de0a34cd1fcec1272d0d19fefc0570e6561e065113fb71943",
+  "entries": [
+    {
+      "name": "Nicholas Abbott",
+      "year": 2014,
+      "quote": "Abbott, Nicholas",
+      "bindable": false
+    },
+    {
+      "name": "Harry R. Allcock",
+      "year": 2014,
+      "quote": "Allcock, Harry R.",
+      "bindable": false
+    },
+    {
+      "name": "Jan P. Allebach",
+      "year": 2014,
+      "quote": "Allebach, Jan P.",
+      "bindable": false
+    },
+    {
+      "name": "Dan E. Arvizu",
+      "year": 2014,
+      "quote": "Arvizu, Dan E.",
+      "bindable": false
+    },
+    {
+      "name": "Daniel E. Atkins III",
+      "year": 2014,
+      "quote": "Atkins III, Daniel E.",
+      "bindable": false
+    },
+    {
+      "name": "James K. Baker",
+      "year": 2014,
+      "quote": "Baker, James K.",
+      "bindable": false
+    },
+    {
+      "name": "Martin Balser",
+      "year": 2014,
+      "quote": "Balser, Martin",
+      "bindable": false
+    },
+    {
+      "name": "M. Katherine Banks",
+      "year": 2014,
+      "quote": "Banks, M. Katherine",
+      "bindable": false
+    },
+    {
+      "name": "Harrison H. Barrett",
+      "year": 2014,
+      "quote": "Barrett, Harrison H.",
+      "bindable": false
+    },
+    {
+      "name": "Howard Bernstein",
+      "year": 2014,
+      "quote": "Bernstein, Howard",
+      "bindable": false
+    },
+    {
+      "name": "Peter J. Bethell",
+      "year": 2014,
+      "quote": "Bethell, Peter J.",
+      "bindable": false
+    },
+    {
+      "name": "Mark P. Board",
+      "year": 2014,
+      "quote": "Board, Mark P.",
+      "bindable": false
+    },
+    {
+      "name": "Dushan Boroyevich",
+      "year": 2014,
+      "quote": "Boroyevich, Dushan",
+      "bindable": false
+    },
+    {
+      "name": "Terry Boston",
+      "year": 2014,
+      "quote": "Boston, Terry",
+      "bindable": false
+    },
+    {
+      "name": "Paul Fares Boulos",
+      "year": 2014,
+      "quote": "Boulos, Paul Fares",
+      "bindable": false
+    },
+    {
+      "name": "Stephen P. Boyd",
+      "year": 2014,
+      "quote": "Boyd, Stephen P.",
+      "bindable": false
+    },
+    {
+      "name": "Robert D. Braun",
+      "year": 2014,
+      "quote": "Braun, Robert D.",
+      "bindable": false
+    },
+    {
+      "name": "Robert D. Briskman",
+      "year": 2014,
+      "quote": "Briskman, Robert D.",
+      "bindable": false
+    },
+    {
+      "name": "Ruben G. Carbonell",
+      "year": 2014,
+      "quote": "Carbonell, Ruben G.",
+      "bindable": false
+    },
+    {
+      "name": "Tony F. Chan",
+      "year": 2014,
+      "quote": "Chan, Tony F.",
+      "affiliation": "Hong Kong University of Science and Technology",
+      "affiliations": [
+        "Hong Kong Univ. of Science and Technology"
+      ],
+      "bindable": true
+    },
+    {
+      "name": "Alan W. Cramb",
+      "year": 2014,
+      "quote": "Cramb, Alan W.",
+      "bindable": false
+    },
+    {
+      "name": "Carlos F. Daganzo",
+      "year": 2014,
+      "quote": "Daganzo, Carlos F.",
+      "bindable": false
+    },
+    {
+      "name": "Bijan Davari",
+      "year": 2014,
+      "quote": "Davari, Bijan",
+      "bindable": false
+    },
+    {
+      "name": "Brenda L. Dietrich",
+      "year": 2014,
+      "quote": "Dietrich, Brenda L.",
+      "bindable": false
+    },
+    {
+      "name": "J. Gary Eden",
+      "year": 2014,
+      "quote": "Eden, J. Gary",
+      "bindable": false
+    },
+    {
+      "name": "Thomas Flynn Edgar",
+      "year": 2014,
+      "quote": "Edgar, Thomas Flynn",
+      "bindable": false
+    },
+    {
+      "name": "Said Elghobashi",
+      "year": 2014,
+      "quote": "Elghobashi, Said",
+      "bindable": false
+    },
+    {
+      "name": "Iraj Ershaghi",
+      "year": 2014,
+      "quote": "Ershaghi, Iraj",
+      "bindable": false
+    },
+    {
+      "name": "Ronald Fagin",
+      "year": 2014,
+      "quote": "Fagin, Ronald",
+      "bindable": false
+    },
+    {
+      "name": "Gregory L. Fenves",
+      "year": 2014,
+      "quote": "Fenves, Gregory L.",
+      "bindable": false
+    },
+    {
+      "name": "Katherine Whittaker Ferrara",
+      "year": 2014,
+      "quote": "Ferrara, Katherine Whittaker",
+      "bindable": false
+    },
+    {
+      "name": "Maria Flytzani-Stephanopoulos",
+      "year": 2014,
+      "quote": "Flytzani-Stephanopoulos, Maria",
+      "aliases": [
+        "Maria Flytzani Stephanopoulos"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Naomi Halas",
+      "year": 2014,
+      "quote": "Halas, Naomi",
+      "bindable": false
+    },
+    {
+      "name": "J. Karl Hedrick",
+      "year": 2014,
+      "quote": "Hedrick, J. Karl",
+      "bindable": false
+    },
+    {
+      "name": "James Lupton Hedrick",
+      "year": 2014,
+      "quote": "Hedrick, James Lupton",
+      "bindable": false
+    },
+    {
+      "name": "Wallace J. Hopp",
+      "year": 2014,
+      "quote": "Hopp, Wallace J.",
+      "bindable": false
+    },
+    {
+      "name": "Chandrashekhar Janardan Joshi",
+      "year": 2014,
+      "quote": "Joshi, Chandrashekhar Janardan",
+      "bindable": false
+    },
+    {
+      "name": "Norman P. Jouppi",
+      "year": 2014,
+      "quote": "Jouppi, Norman P.",
+      "bindable": false
+    },
+    {
+      "name": "David L. Joyce",
+      "year": 2014,
+      "quote": "Joyce, David L.",
+      "bindable": false
+    },
+    {
+      "name": "Frederick A. Kish Jr.",
+      "year": 2014,
+      "quote": "Kish Jr., Frederick A.",
+      "bindable": false
+    },
+    {
+      "name": "Geraldine Knatz",
+      "year": 2014,
+      "quote": "Knatz, Geraldine",
+      "bindable": false
+    },
+    {
+      "name": "Roger B. Krieger",
+      "year": 2014,
+      "quote": "Krieger, Roger B.",
+      "bindable": false
+    },
+    {
+      "name": "Michael Luby",
+      "year": 2014,
+      "quote": "Luby, Michael",
+      "bindable": false
+    },
+    {
+      "name": "R. Keith Michel",
+      "year": 2014,
+      "quote": "Michel, R. Keith",
+      "bindable": false
+    },
+    {
+      "name": "Charles A. Mistretta",
+      "year": 2014,
+      "quote": "Mistretta, Charles A.",
+      "bindable": false
+    },
+    {
+      "name": "Jack P. Moehle",
+      "year": 2014,
+      "quote": "Moehle, Jack P.",
+      "bindable": false
+    },
+    {
+      "name": "Ned Mohan",
+      "year": 2014,
+      "quote": "Mohan, Ned",
+      "bindable": false
+    },
+    {
+      "name": "Michael Glenn Mullen",
+      "year": 2014,
+      "quote": "Mullen, Michael Glenn",
+      "bindable": false
+    },
+    {
+      "name": "Damir Novosel",
+      "year": 2014,
+      "quote": "Novosel, Damir",
+      "bindable": false
+    },
+    {
+      "name": "Yale N. Patt",
+      "year": 2014,
+      "quote": "Patt, Yale N.",
+      "bindable": false
+    },
+    {
+      "name": "Ellen M. Pawlikowski",
+      "year": 2014,
+      "quote": "Pawlikowski, Ellen M.",
+      "bindable": false
+    },
+    {
+      "name": "Alex (Sandy) Pentland",
+      "year": 2014,
+      "quote": "Pentland, Alex (Sandy)",
+      "bindable": false
+    },
+    {
+      "name": "George M. Pharr IV",
+      "year": 2014,
+      "quote": "Pharr IV, George M.",
+      "bindable": false
+    },
+    {
+      "name": "Craig E. Philip",
+      "year": 2014,
+      "quote": "Philip, Craig E.",
+      "bindable": false
+    },
+    {
+      "name": "J. Michael Ramsey",
+      "year": 2014,
+      "quote": "Ramsey, J. Michael",
+      "bindable": false
+    },
+    {
+      "name": "Jennifer Rexford",
+      "year": 2014,
+      "quote": "Rexford, Jennifer",
+      "affiliation": "Princeton University",
+      "affiliations": [
+        "Princeton Univ."
+      ],
+      "bindable": true
+    },
+    {
+      "name": "James J. Riley",
+      "year": 2014,
+      "quote": "Riley, James J.",
+      "bindable": false
+    },
+    {
+      "name": "Robert E. Schapire",
+      "year": 2014,
+      "quote": "Schapire, Robert E.",
+      "bindable": false
+    },
+    {
+      "name": "Bob E. Schutz",
+      "year": 2014,
+      "quote": "Schutz, Bob E.",
+      "bindable": false
+    },
+    {
+      "name": "Stuart L. Soled",
+      "year": 2014,
+      "quote": "Soled, Stuart L.",
+      "bindable": false
+    },
+    {
+      "name": "David Bruce Spencer",
+      "year": 2014,
+      "quote": "Spencer, David Bruce",
+      "bindable": false
+    },
+    {
+      "name": "Thomas P. Stafford",
+      "year": 2014,
+      "quote": "Stafford, Thomas P.",
+      "bindable": false
+    },
+    {
+      "name": "Jery R. Stedinger",
+      "year": 2014,
+      "quote": "Stedinger, Jery R.",
+      "bindable": false
+    },
+    {
+      "name": "Ghebre E. Tzeghai",
+      "year": 2014,
+      "quote": "Tzeghai, Ghebre E.",
+      "bindable": false
+    },
+    {
+      "name": "Ian A. Waitz",
+      "year": 2014,
+      "quote": "Waitz, Ian A.",
+      "bindable": false
+    },
+    {
+      "name": "Alan N. Willson Jr.",
+      "year": 2014,
+      "quote": "Willson Jr., Alan N.",
+      "bindable": false
+    },
+    {
+      "name": "Stacey I. Zones",
+      "year": 2014,
+      "quote": "Zones, Stacey I.",
+      "bindable": false
+    },
+    {
+      "name": "Dieter Bimberg",
+      "year": 2014,
+      "quote": "Bimberg, Dieter",
+      "bindable": false
+    },
+    {
+      "name": "Virginia S.T. Ciminelli",
+      "year": 2014,
+      "quote": "Ciminelli, Virginia S.T.",
+      "bindable": false
+    },
+    {
+      "name": "Norman Andrew Fleck",
+      "year": 2014,
+      "quote": "Fleck, Norman Andrew",
+      "bindable": false
+    },
+    {
+      "name": "Alon Gany",
+      "year": 2014,
+      "quote": "Gany, Alon",
+      "bindable": false
+    },
+    {
+      "name": "David Harel",
+      "year": 2014,
+      "quote": "Harel, David",
+      "affiliation": "Weizmann Institute of Science",
+      "bindable": true
+    },
+    {
+      "name": "Kurt Mehlhorn",
+      "year": 2014,
+      "quote": "Mehlhorn, Kurt",
+      "bindable": false
+    },
+    {
+      "name": "Harry G. Poulos",
+      "year": 2014,
+      "quote": "Poulos, Harry G.",
+      "bindable": false
+    },
+    {
+      "name": "Lubomyr T. Romankiw",
+      "year": 2014,
+      "quote": "Romankiw, Lubomyr T.",
+      "bindable": false
+    },
+    {
+      "name": "Indira Vasanti Samarasekera",
+      "year": 2014,
+      "quote": "Samarasekera, Indira Vasanti",
+      "bindable": false
+    },
+    {
+      "name": "Moshe Shoham",
+      "year": 2014,
+      "quote": "Shoham, Moshe",
+      "bindable": false
+    },
+    {
+      "name": "Xingdong Zhang",
+      "year": 2014,
+      "quote": "Zhang, Xingdong",
+      "bindable": false
+    }
+  ],
+  "enrichment": {
+    "version": "roster-enrichment-v1",
+    "enriched_on": "2026-12-11",
+    "names_cleaned": 0,
+    "entries_with_aliases": 1,
+    "entries_with_affiliation_variants": 2,
+    "entries_with_field": 0,
+    "scope": "仅新增 aliases / affiliations / field / bindable，未改动来源字段"
+  }
+}

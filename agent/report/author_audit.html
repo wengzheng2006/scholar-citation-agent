@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>定向正向引用作者核验</title>
+<style>
+body{margin:auto;max-width:1040px;padding:30px 5%;font:16px/1.75 "Microsoft YaHei",sans-serif;color:#1a3440;background:#f9faf8}
+a{color:#00675f;text-underline-offset:3px}small,.note{color:#516770}h1{line-height:1.3}h2{margin-top:2em}h3{margin:0}
+article{background:white;border:1px solid #d5e3df;border-left:4px solid #247970;border-radius:6px;margin:18px 0;padding:20px;overflow-wrap:anywhere}
+article:target{outline:3px solid #d5a240}blockquote{margin:5px 0;color:#334e56}ul{padding-left:22px}
+.tag{background:#e2f0e7;padding:.3em .6em;border-radius:5px;font-size:.76em}td,th{text-align:left;padding:10px;border-bottom:1px solid #d5e3df;vertical-align:top}
+table{width:100%;border-collapse:collapse;background:white}th{background:#e7f1ee}input{font:inherit;padding:8px;width:min(90%,420px);margin-bottom:12px}
+.scroll{overflow-x:auto}details{padding:6px 0}summary{cursor:pointer}code{overflow-wrap:anywhere}nav{display:flex;gap:1em;flex-wrap:wrap}
+</style></head>
+<body>
+<nav><a href="report.html">调查主报告</a><a href="#candidates">全部候选</a><a href="../prominence/prominence-coverage.json">统计</a><a href="../prominence/prominence-attempts.jsonl">逐人日志</a></nav>
+<h1>定向正向引用作者核验</h1>
+<p>从 {{ stats.evidence_count }} 条正向引文关联到 {{ records|length }} 个候选编号。{{ stats.verified_candidate_ids }} 个编号获得确认，去重后共 <strong>{{ ordered|length }} 人</strong>，涉及 {{ stats.positive_works }} 篇引用论文。{% if prior %}相对<a href="../baseline.json">原始名单</a>新增 <strong>{{ added }} 人</strong>。{% endif %}</p>
+<p class="note">S 为诺贝尔奖或图灵奖，A 为院士或学会 Fellow，B 为领域荣誉、重要学术任职或顶会获奖论文共同作者。论文奖归属论文，不能据此认定个人获得会士头衔。C 仅有影响力指标，U 待核，后二者均不计入获确认人数。正向使用与评价归属引用论文。</p>
+<p>名册命中 {{ stats.roster_hits }} 条，荣誉线索 {{ stats.honor_candidates }} 条，终审 {{ stats.model_candidates }} 条。未命中者留待更新名册。下表按候选编号统计。</p>
+<nav>{% for p in ordered %}<a href="#{{ p.section }}">{{ p.name }}</a>{% endfor %}</nav>
+{% for p in ordered %}
+<article id="{{ p.section }}">
+<h3>{{ p.name }} · {{ p.level }} 级 {% if prior %}<span class="tag">{{ "此前已核实" if p.previous else "新增" }}</span>{% endif %}</h3>
+<small>{{ p.ids|sort|join(" · ") }}{% if p.ids|length > 1 %} · 官方主页与署名邮箱一致，合并为一人{% endif %}</small>
+{% for h in p.honors.values() %}{% set label=h.label %}
+<p><strong>{{ labels.get(label,label|replace("_"," ")) }}</strong> · <a href="{{ web_link(h.source.url) }}{% if h.source.snapshot.page %}#page={{ h.source.snapshot.page }}{% endif %}">证据来源{% if h.source.snapshot.page %}第 {{ h.source.snapshot.page }} 页{% endif %}</a>
+{% if h.source.snapshot.paper_url %} · <a href="{{ web_link(h.source.snapshot.paper_url) }}">获奖论文署名</a>{% endif %}
+{% if h.source.snapshot.reference and h.source.snapshot.reference.startswith("prominence/profile-snapshots/") and h.source.snapshot.page %} · <a href="../{{ h.source.snapshot.reference }}#page={{ h.source.snapshot.page }}">本地名单</a>{% endif %}
+<br>{% if h.subject_binding.heading %}{{ h.subject_binding.heading }} · {% endif %}“{{ h.source.quote }}”</p>
+{% endfor %}
+{% for item in p.papers.values() %}{% set r=item.row %}
+<p><b>{{ r.citing_work }}</b>{% if r.details.teacher_openalex_id %} <span class="tag">目标学者共同署名</span>{% endif %}<br>
+引用《{{ r.cited_work }}》{% if r.local_pdf %} · <a href="{{ r.local_pdf }}">论文 PDF</a>{% endif %}<br>
+{% for eid,tags in item.uses.items() %}<a href="report.html#ev-{{ eid }}">{% for tag in tags %}{{ nature.get(tag,tag) }}{% if not loop.last %}、{% endif %}{% endfor %} [{{ eid }}]</a> {% endfor %}</p>
+<details><summary>核对论文署名和官方身份</summary>
+{% for s in item.author.identity_sources %}<blockquote>{{ s.quote }}</blockquote>{% if s.snapshot.page %}<small>署名页 · PDF 第 {{ s.snapshot.page }} 页</small>{% endif %}{% endfor %}
+{% for s in item.author.official_identity_sources %}<blockquote>{{ s.quote }}</blockquote>{% endfor %}
+</details>
+{% endfor %}
+</article>{% endfor %}
+<h2 id="candidates">全部候选记录</h2>
+<p>待核仅表示本次没有形成完整证据。索引姓名和论文原始署名可能存在差异，已确认作者以论文署名为准。</p>
+<input aria-label="筛选姓名、编号或状态" placeholder="输入姓名、编号或状态筛选" id="filter">
+<div class="scroll"><table><thead><tr><th>索引姓名和编号</th><th>核验结果</th><th>引文证据</th><th>索引 H 指数</th></tr></thead><tbody>
+{% for r in records %}<tr><td>{{ r.name }}<br><small>{{ r.id }}</small></td>
+<td>{% if r.person %}<a href="#{{ people[r.person].section }}">{{ people[r.person].level }} · {{ people[r.person].name }}</a>{% else %}{{ "C · 仅指标" if r.attempt.level == "C" else "U · 待核" }} · {{ r.attempt.reason|default("尚未调度") }}{% endif %}
+{% if r.attempt.level == "C" %}{% for m in r.indicators %}<br><a href="{{ web_link(m.url) }}">{{ m.quote }}</a>{% endfor %}{% endif %}</td>
+<td>{% for eid in r.leads %}<a href="report.html#ev-{{ eid }}">[{{ loop.index }}]</a> {% endfor %}</td><td>{{ r.metrics.h_index|default("—",true) if r.metrics.h_index != 0 else 0 }}</td></tr>{% endfor %}
+</tbody></table></div>
+<script>document.querySelector('#filter').addEventListener('input',function(){for(const r of document.querySelectorAll('tbody tr'))r.hidden=!r.textContent.toLowerCase().includes(this.value.trim().toLowerCase())})</script>
+</body></html>

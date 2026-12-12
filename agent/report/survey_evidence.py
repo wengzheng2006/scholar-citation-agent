@@ -5,10 +5,10 @@ from functools import cache
 from urllib.parse import urlsplit
 
 from ..auto_prominence import POLICY as HONOR_POLICY
-from ..auto_review import PUBLISHABLE_POLICIES
 from ..batch_sources import identity_keys
 from ..llm.evaluate import read_json, read_jsonl
 from ..llm.review_queue import POSITIVE
+from ..llm.survey_citation import CLASSIFIED, LEGACY_REVIEWED, is_confirmed_positive
 from ..prominence import AUTO_REVIEW_FILE, REVIEW_FILE
 from .w11 import sample_rows
 
@@ -20,7 +20,7 @@ STATES = {"FULLTEXT": "已取得正文", "NO_FULLTEXT": "缺可核查全文", "A
           "LOCATE_FAILED": "有全文，正文位置未核实", "REPRESENTATIVE": "代表作筛选记录",
           "ABSTRACT": "原作摘要片段", "SOURCE_TEXT": "代表作原文已核"}
 ATTRIBUTION = {"ATTRIBUTED": "已确认指向代表作", "AMBIGUOUS": "归属有歧义", "UNRESOLVED": "归属未核实"}
-REVIEWED = {"REVIEWED", "AUTO_VERIFIED"}
+CLASSIFIED_STATUSES = LEGACY_REVIEWED | {CLASSIFIED}
 
 
 def optional_rows(path):
@@ -59,10 +59,18 @@ def complete_positive(row):
             and all(row.get(field) for field in ("quote", "in_text_marker", "reference", "display_location")))
 
 
-def citing_evidence(work, names, papers, prominence):
+def citing_evidence(work, names, papers, prominence, *, include_prominence=True):
+    from ..positive_discovery import discovery_records, sample_selection_scope
+
     raw = read_jsonl(work / "evidence-table.jsonl")
-    cases = optional_rows(prominence / "prominence-evidence.jsonl")
-    reviews = {r["candidate_id"]: r for name in (REVIEW_FILE, AUTO_REVIEW_FILE) for r in optional_rows(prominence / name)}
+    directed = discovery_records(work)
+    directed_ids = {r["id"] for r in directed}
+    sample_scope = sample_selection_scope(work)
+    metadata = {**papers, **{r["work_id"]: r for r in directed}}
+    records = [*raw, *directed]
+    cases = optional_rows(prominence / "prominence-evidence.jsonl") if include_prominence else []
+    reviews = ({r["candidate_id"]: r for name in (REVIEW_FILE, AUTO_REVIEW_FILE)
+                for r in optional_rows(prominence / name)} if cases else {})
     by_id = {}
 
     @cache
@@ -70,14 +78,19 @@ def citing_evidence(work, names, papers, prominence):
         path = work / "parsed" / f"{paper_id}.json"
         return {p["paragraph_number"]: p.get("pdf_page") for p in read_json(path)["paragraphs"]} if path.is_file() else {}
 
-    for record, row in zip(raw, sample_rows(raw, papers, names), strict=True):
+    for record, row in zip(records, sample_rows(records, metadata, names), strict=True):
         pid = record["work_id"]
+        in_sample = record["id"] not in directed_ids
         loc = row["location"]
         paragraph = loc.get("paragraph_number") if isinstance(loc, dict) else None
-        pdf_page = paragraphs(pid).get(paragraph) if (record.get("evidence") or {}).get("source_pdf") else None
-        row.update(anchor_key=record["anchor_key"], paper_id=pid, publication_date=papers[pid].get("publication_date"),
+        pdf_page = loc.get("pdf_page") if isinstance(loc, dict) else None
+        if in_sample and (record.get("evidence") or {}).get("source_pdf"):
+            pdf_page = paragraphs(pid).get(paragraph)
+        row.update(anchor_key=record["anchor_key"], paper_id=pid, publication_date=metadata[pid].get("publication_date"),
                    display_location=display_location(loc, pdf_page), source_url=web_link(row["source_url"]),
-                   in_sample=True)
+                   in_sample=in_sample)
+        if not in_sample:
+            row.update(line="DIRECTED_DISCOVERY", source_record="../W-09/discovery/evidence-table.jsonl")
         if method := record.get("method_binding"):
             row["details"]["method_binding"] = method
         if citation := (record.get("evidence") or {}).get("citation_sentence"):
@@ -95,13 +108,13 @@ def citing_evidence(work, names, papers, prominence):
         if pdf := (record.get("evidence") or {}).get("source_pdf"):
             if (work / pdf).is_file():
                 row["local_pdf"] = f"../W-09/{pdf}" + (f"#page={pdf_page}" if pdf_page else "")
-        if (row["details"]["review_status"] == "AUTO_VERIFIED" and POSITIVE.intersection(row["nature"])
-                and record.get("evidence_policy") not in PUBLISHABLE_POLICIES):
-            row["details"]["review_status"] = "PENDING"
-            row["details"]["prior_positive_pending"] = True
-            row.update(attribution="UNRESOLVED", nature=[], reason="旧版自动判定待按完整证据规则复核。")
-        row["supports_positive"] = bool(complete_positive(row) and row["details"]["positive_for_report"]
-                                        and row["details"]["review_status"] in REVIEWED)
+        if "classification_policy" in record:
+            row["details"]["classification_policy"] = record["classification_policy"]
+            row["details"]["uses"] = [{**use, "display_location": display_location(
+                use, paragraphs(pid).get(use["paragraph_number"]) if in_sample else use.get("pdf_page"))}
+                for use in record["uses"]]
+        row["supports_positive"] = bool(is_confirmed_positive(record) and complete_positive(row))
+        row["eligible_for_selection"] = (not in_sample or sample_scope is None or (row["anchor_key"], pid) in sample_scope)
         if row["id"] in by_id:
             raise ValueError(f"Duplicate citation evidence ID: {row['id']}")
         by_id[row["id"]] = row
@@ -118,23 +131,7 @@ def citing_evidence(work, names, papers, prominence):
         same_passage = (row and row["paper_id"] == pid and row["anchor_key"] == anchor
                         and (row.get("quote") or "").strip() == (proof.get("quote") or "").strip()
                         and row.get("in_text_marker") == proof.get("marker"))
-        if not same_passage:
-            if row:
-                eid = f"PR-{eid}"
-            if eid in by_id:
-                raise ValueError(f"Duplicate prominence evidence ID: {eid}")
-            row = {"id": eid, "line": "PROMINENCE", "record_type": "CITATION_RECORD", "anchor_key": anchor,
-                   "paper_id": pid, "cited_work": names[anchor], "citing_work": case["citing_title"], "in_sample": False,
-                   "verification_status": proof.get("verifiability"), "attribution": proof.get("attribution"),
-                   "nature": case["nature"], "quote": proof.get("quote"), "reference": proof.get("reference"),
-                   "in_text_marker": proof.get("marker"), "location": proof.get("location"),
-                   "display_location": display_location(proof.get("location")),
-                   "source_url": web_link((proof.get("source") or {}).get("url") or case.get("citing_url")),
-                   "source_record": "../prominence/prominence-evidence.jsonl", "source_id": case["id"],
-                   "details": {"review_status": "REVIEWED" if case["decision"] == "CONFIRMED" else case["decision"]},
-                   "reason": "；".join(dict.fromkeys(r["reason"] for r in case["reviews"])), "supports_positive": False}
-            by_id[eid] = row
-        if case["decision"] != "CONFIRMED":
+        if not same_passage or not row["supports_positive"] or not row["eligible_for_selection"] or not case["positive_published"]:
             continue
         people = []
         for author in case["authors"]:
@@ -151,9 +148,11 @@ def citing_evidence(work, names, papers, prominence):
                 if not honors:
                     continue
             identity = review.get("identity", {})
-            people.append({**author, "identity_reason": identity.get("reason"),
-                           "identity_sources": [p["source"] for p in identity.get("evidence", [])
-                                                if (p["anchor"], p["paper_id"]) == (anchor, pid)],
+            proofs = [p for p in identity.get("evidence", []) if (p["anchor"], p["paper_id"]) == (anchor, pid)]
+            people.append({**author, "level": review.get("level"), "identity_reason": next((p["reason"] for p in proofs if p.get("reason")),
+                                                            identity.get("reason")),
+                           "identity_sources": [p["source"] for p in proofs],
+                           "official_identity_sources": [p["official_identity"] for p in proofs if p.get("official_identity")],
                            "honor_sources": honors, "honors": [h["label"] for h in honors] or author["honors"]})
         row["prominence"] = people
         if not row["in_sample"] or (people and not row.get("joint_objects")):
@@ -161,11 +160,6 @@ def citing_evidence(work, names, papers, prominence):
             row["joint_objects"] = case["joint_objects"]
             row["evaluation_attribution"] = case["evaluation_attribution"]
             row["personal_evaluation"] = False
-        if not row["in_sample"]:
-            row["supports_positive"] |= bool(case["positive_published"] and complete_positive(row)
-                                              and any(author["positive_supported"] for author in people))
-        for author in people:
-            author["positive_supported"] &= row["supports_positive"]
     return list(by_id.values())
 
 
@@ -211,7 +205,7 @@ def per_work(rows, papers):
                     reviewed[passage] = row
         observed = sample or records
         status = "POSITIVE" if reviewed else "OUTSIDE_SAMPLE"
-        if sample and not reviewed:
+        if sample and not any(row["supports_positive"] for row in sample):
             sample_papers = [papers[row["paper_id"]] for row in sample]
             if not any(p["final_fulltext"] for p in sample_papers):
                 status = "NO_FULLTEXT"
@@ -220,7 +214,8 @@ def per_work(rows, papers):
             elif any(row["attribution"] != "ATTRIBUTED" or not row["nature"] or row["verification_status"] != "FULLTEXT"
                      for row in sample):
                 status = "PURPOSE_UNKNOWN"
-            elif all(row["details"]["review_status"] in REVIEWED and not POSITIVE.intersection(row["nature"]) for row in sample):
+            elif all(row["details"]["review_status"] in CLASSIFIED_STATUSES and not row["details"].get("positive_for_report")
+                     for row in sample):
                 status = "CHECKED_NON_POSITIVE"
             else:
                 status = "NO_CONFIRMED_POSITIVE"

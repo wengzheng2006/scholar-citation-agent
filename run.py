@@ -9,13 +9,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from agent.call_budget import BudgetExceeded, CallBudget
+from agent.survey import discovery_settings
 
 
 ROOT = Path(__file__).resolve().parent
 STAGES = ("sample", "fulltext", "locate", "judge", "review", "prominence", "report")
+DISCOVERY_STAGES = (*STAGES[:5], "discovery", *STAGES[5:])
 AUDIT_SEED = "w09-attribution-audit-v1"
 REVIEW_FILES = ("manual-decisions.json", "source-followup.json", "relocations.json")
 TOOLS = {
+    "rewrite-report": "agent.report.survey",
     "fetch-demo": "agent.fetch.demo",
     "smoke-fetch": "agent.smoke_w03",
     "smoke-locate": "agent.locate_w04",
@@ -30,9 +33,14 @@ TOOLS = {
     "sample-batch": "agent.batch_w09",
     "publish-sample": "agent.report.w09_evidence",
     "screen-citations": "agent.batch_w10",
+    "discover-positive": "agent.positive_discovery",
     "fetch-keyword-hits": "agent.existence_w10",
     "publish-existence": "agent.review_existence_w10",
     "verify-prominence": "agent.prominence_w10",
+    "refresh-fellows": "agent.prominence_directories",
+    "field-roster": "agent.field_roster",
+    "check-roster": "agent.roster_check",
+    "import-roster": "agent.roster_import",
     "publish-report": "agent.report.w11",
 }
 
@@ -57,51 +65,28 @@ def replay_judgments(runs, work):
     copy_input(frozen, work, raw)
 
 
-def review(runs, output, work, *, live, configured=False, budget=None, contextual=False):
+def replay_review(runs, output, work):
     from agent.llm.evaluate import read_json, read_jsonl, write_json
     from agent.llm.review_queue import tiered_queue
     from agent.report.w09_evidence import review_and_publish
 
     decisions = read_jsonl(work / "raw-decisions.jsonl")
     queue = tiered_queue(decisions, seed=AUDIT_SEED)
-    if configured:
-        from agent import auto_review
-
-        queue["positive_language_screen"] = [row["id"] for row in decisions
-                                             if auto_review.is_lead(row, contextual=contextual)]
     write_json(work / "review-queue.json", queue)
-    automated = None
-    if configured:
-        provided = set().union(*(read_json(path) for name in REVIEW_FILES if (path := work / name).is_file()))
-        automated = auto_review.build(work, queue, provided, budget, contextual=contextual)
-    elif live:
-        for name in REVIEW_FILES:
-            if not (work / name).exists():
-                write_json(work / name, {})
-        required = set(queue["positive_full_review"] + queue["other_attributed_audit"] + queue["pending_full_review"])
-        provided = set().union(*(read_json(work / name) for name in REVIEW_FILES))
-        if missing := required - provided:
-            raise ValueError(f"{len(missing)} 项仍待人工复核。请核对 {work / 'review-queue.json'}，"
-                             f"填写同目录的复核文件后用同一输出目录继续运行。")
-    else:
-        for name in REVIEW_FILES:
-            copy_input(runs / "W-09", work, name)
-        for item in read_json(work / "source-followup.json").values():
-            if path := item.get("source_file"):
-                copy_input(runs / "W-09", work, path)
+    for name in REVIEW_FILES:
+        copy_input(runs / "W-09", work, name)
+    for item in read_json(work / "source-followup.json").values():
+        if path := item.get("source_file"):
+            copy_input(runs / "W-09", work, path)
 
     # Preserve the relative source paths used by reused W-07 evidence.
     prior = "W-07/manual-source-followup.json"
-    if not configured and (runs / prior).is_file():
+    if (runs / prior).is_file():
         copy_input(runs, output, prior)
         for item in read_json(runs / prior):
             if path := item.get("source_file"):
                 copy_input(runs, output, Path("W-07") / path)
-    followup = work / "source-followup.json"
-    if configured and followup.is_file() and any(edit.get("locator") == "reuse_w07" for edit in read_json(followup).values()):
-        raise ValueError("配置调查的补源记录请填写本次调查使用的来源与证据。")
-    size = read_json(work / "selection.json")["sample_size"] if configured else 50
-    review_and_publish(runs, work, frozen_review=not live, expected_papers=size, automated=automated)
+    review_and_publish(runs, work)
 
 
 def report(runs, output, *, live):
@@ -123,22 +108,23 @@ def report(runs, output, *, live):
     print(f"报告：{destination / 'report.html'}")
 
 
-def verify_prominence(args, runs, output, work, configured, budget=None, sources=None):
+def verify_prominence(args, runs, output, work, configured, budget=None):
     from agent.prominence import build_survey
-    from agent.prominence_w10 import DEFAULT_RULES, build
+    from agent.prominence_w10 import DEFAULT_RULES, SURVEY_RULES, build
 
     destination = output / "prominence"
-    rules = args.prominence_config or DEFAULT_RULES
+    rules = args.prominence_config or (SURVEY_RULES if configured else DEFAULT_RULES)
     if configured:
-        from agent.auto_prominence import verify
+        from agent.auto_prominence import check_affiliations, verify
 
         coverage = build_survey(destination, work, rules,
+                                verify_units=lambda rows: check_affiliations(destination, rows, budget),
                                 auto_verify=lambda candidates, linked, settings: verify(
-                                    destination, work, candidates, linked, settings, budget, sources))
+                                    destination, work, candidates, linked, settings, budget))
     else:
         coverage = build(runs, destination, rules, work=work if (work / "evidence-table.jsonl").is_file() else None)
     print(f"声望核验：{coverage['candidate_count']} 个候选，{coverage['review_records']} 条复核记录，"
-          f"{coverage['positive_evidence']} 条可发布正向证据。{destination}")
+          f"{coverage['positive_evidence']} 条同时核实作者头衔与正向引用的证据。{destination}")
 
 
 @contextmanager
@@ -175,10 +161,16 @@ def pipeline(args):
 
 def run_stages(args, runs, output, lock, config):
     from agent.auto_prominence import POLICY as HONOR_POLICY
-    from agent.auto_review import POLICY as CITATION_POLICY
+    from agent.prominence import POSITIVE_PAPER_SCOPE
+    from agent.field_roster import roster_digest
+    from agent.prominence_w10 import SURVEY_RULES
     from agent.batch_w09 import classify, fetch_fulltexts, locate_citations, select_candidates
     from agent.llm.evaluate import read_json, write_json
+    from agent.llm.survey_citation import POLICY as CITATION_POLICY
     from agent.parse.bibliography import LOCATE_POLICY
+    from agent.positive_discovery import DISCOVERY_POLICY, discover
+    from agent.report.w09_evidence import PUBLICATION_POLICY
+    from agent.report.synthesis import REPORT_POLICY as WRITING_POLICY
     from agent.survey_sources import source_settings
 
     work = output / "W-09"
@@ -187,23 +179,49 @@ def run_stages(args, runs, output, lock, config):
     identity = {"runs": str(runs), "mode": mode}
     sources = source_settings(config.get("sources")) if config else None
     evidence_policies = {}
+    discovery = config.get("positive_discovery") if config else None
+    discovery_rules = args.prominence_config or SURVEY_RULES
+    discovery_roster = roster_digest(discovery_rules) if discovery else None
+    sequence = DISCOVERY_STAGES if discovery else STAGES
+    if args.stage == "discovery" and not discovery:
+        raise ValueError("定向检索需要在调查配置中设置 positive_discovery。")
     if config:
         identity["survey"] = {**{key: value for key, value in config.items() if key != "budget"}, "sources": sources}
     if state_path.is_file():
         state = read_json(state_path)
         if config and isinstance(previous_config := state.get("survey"), dict):
             previous_config["sources"] = source_settings(previous_config.get("sources"))
+            if discovery and "positive_discovery" not in previous_config:
+                previous_config["positive_discovery"] = discovery
+            elif "positive_discovery" in previous_config:
+                discovery_settings(previous_config["positive_discovery"])
         if {key: state.get(key) for key in identity} != identity:
             raise ValueError("输出目录已用于其他输入、调查配置或运行模式，请指定新的 --output。")
         completed = state["completed"]
         evidence_policies = state.get("evidence_policies", {})
+        if discovery and (evidence_policies.get("discovery") != DISCOVERY_POLICY
+                          or evidence_policies.get("discovery_roster") != discovery_roster):
+            completed = [step for step in completed if step in STAGES[:5]]
         if config and args.stage == "all":
+            budget_path = output / "call-budget.json"
+            discovery_coverage = work / "discovery/coverage.json"
+            if (discovery and budget_path.is_file() and discovery_coverage.is_file()
+                    and read_json(budget_path)["limits"] != config.get("budget", {})
+                    and any(row.get("stop_reason") == "BUDGET_LIMIT"
+                            for row in read_json(discovery_coverage).values())):
+                completed = [step for step in completed if step in STAGES[:5]]
             if evidence_policies.get("locate") != LOCATE_POLICY:
                 completed = [step for step in completed if step in ("sample", "fulltext")]
-            elif evidence_policies.get("review") != CITATION_POLICY:
-                completed = [step for step in completed if step not in ("review", "prominence", "report")]
-            elif evidence_policies.get("prominence") != HONOR_POLICY:
+            elif evidence_policies.get("judge") != CITATION_POLICY:
+                completed = [step for step in completed if step in ("sample", "fulltext", "locate")]
+            elif evidence_policies.get("review") != PUBLICATION_POLICY:
+                completed = [step for step in completed if step in STAGES[:4]]
+            elif (evidence_policies.get("prominence") != HONOR_POLICY or
+                  evidence_policies.get("prominence_scope") != POSITIVE_PAPER_SCOPE or
+                  evidence_policies.get("roster") != roster_digest(args.prominence_config or SURVEY_RULES)):
                 completed = [step for step in completed if step not in ("prominence", "report")]
+            elif evidence_policies.get("report") != WRITING_POLICY:
+                completed = [step for step in completed if step != "report"]
     else:
         if any(item != lock for item in output.iterdir()):
             raise ValueError("请选择空目录或由此入口创建的输出目录。")
@@ -211,17 +229,28 @@ def run_stages(args, runs, output, lock, config):
         write_json(state_path, {**identity, "completed": completed})
 
     budget = CallBudget(output / "call-budget.json", config.get("budget", {}), work=work) if config else None
-    stages = STAGES if args.stage == "all" else (args.stage,)
+
+    def checkpoint():
+        pending = state_path.with_suffix(".tmp")
+        write_json(pending, {**identity, "completed": completed,
+                             **({"evidence_policies": evidence_policies} if config else {})})
+        pending.replace(state_path)
+
+    stages = sequence if args.stage == "all" else (args.stage,)
     for stage in stages:
-        repeatable = STAGES if config else ("prominence", "report")
+        repeatable = sequence if config else ("prominence", "report")
         if stage in completed and not (stage in repeatable and args.stage == stage):
             print(f"[{stage}] 已完成")
             continue
-        previous = STAGES[:STAGES.index(stage)]
-        if stage == "prominence" and args.stage == stage:
-            previous = ("sample",) if config else ()
+        previous = sequence[:sequence.index(stage)]
+        if stage == "prominence" and args.stage == stage and not config:
+            previous = ()
         if any(step not in completed for step in previous):
             raise ValueError(f"{stage} 需要先完成 {', '.join(previous)}。")
+        if config and stage == "discovery":
+            # A retry may replace the shortlist before a budget pause or failure.
+            completed = [step for step in completed if step in previous]
+            checkpoint()
         print(f"[{stage}]", flush=True)
         if stage == "sample":
             if config:
@@ -238,51 +267,59 @@ def run_stages(args, runs, output, lock, config):
             write_json(work / "acquisition.json", rows)
         elif stage == "locate":
             locate_citations(runs, work, read_json(work / "acquisition.json"), partial=bool(config),
-                             grobid=bool(sources and sources["openalex_grobid_fallback"]), budget=budget)
+                             grobid=bool(sources and sources["openalex_grobid_fallback"]), budget=budget,
+                             classify_scope=not args.live)
             if config:
                 evidence_policies["locate"] = LOCATE_POLICY
         elif stage == "judge":
             if args.live:
-                from agent.deepseek_config import get_api_key
-
-                if not config:
-                    get_api_key()
-                if config:
-                    classify(runs, work, budget=budget)
-                else:
-                    classify(runs, work)
+                classify(runs, work, budget=budget, ranking=config.get("passage_reranking") if config else None)
+                evidence_policies["judge"] = CITATION_POLICY
             else:
                 replay_judgments(runs, work)
         elif stage == "review":
-            review(runs, output, work, live=args.live, configured=bool(config), budget=budget, contextual=bool(config))
+            if args.live:
+                from agent.report.w09_evidence import review_and_publish
+
+                size = read_json(work / "selection.json")["sample_size"]
+                review_and_publish(runs, work, frozen_review=False, expected_papers=size, model_only=True)
+            else:
+                replay_review(runs, output, work)
             if config:
                 from agent.representative_notes import build as build_representative_notes
 
                 build_representative_notes(runs, work, sources, budget)
-                evidence_policies["review"] = CITATION_POLICY
+                evidence_policies["review"] = PUBLICATION_POLICY
+        elif stage == "discovery":
+            directory = work / "discovery"
+            with reserve_output(directory):
+                discover(argparse.Namespace(survey_run=output, output=directory, contexts=[], expect=[], **discovery),
+                         budget=budget, rules_path=discovery_rules)
+            evidence_policies["discovery"] = DISCOVERY_POLICY
+            evidence_policies["discovery_roster"] = discovery_roster
         elif stage == "prominence":
-            verify_prominence(args, runs, output, work, bool(config), budget, sources)
+            verify_prominence(args, runs, output, work, bool(config), budget)
             if config:
                 evidence_policies["prominence"] = HONOR_POLICY
+                evidence_policies["prominence_scope"] = POSITIVE_PAPER_SCOPE
+                evidence_policies["roster"] = roster_digest(args.prominence_config or SURVEY_RULES)
         elif config:
             from agent.report.survey import build
 
-            build(work, output / "W-11")
+            build(work, output / "W-11", budget=budget)
+            evidence_policies["report"] = WRITING_POLICY
             print(f"报告：{output / 'W-11/report.html'}")
         else:
             report(runs, output, live=args.live)
-        if config and stage in ("sample", "fulltext", "locate", "judge", "review"):
+        if config and stage in ("sample", "fulltext", "locate", "judge", "review", "discovery"):
             completed = [step for step in completed if step in previous or step == stage]
         elif stage in ("judge", "review"):
             completed = [step for step in completed if step not in ("prominence", "report")]
         elif stage == "prominence":
-            completed = [step for step in completed if step != stage and (step != "report" or not config)]
+            completed = [step for step in completed if step not in (stage, "report")]
         if stage not in completed:
             completed.append(stage)
-        pending = state_path.with_suffix(".tmp")
-        write_json(pending, {**identity, "completed": completed,
-                             **({"evidence_policies": evidence_policies} if config else {})})
-        pending.replace(state_path)
+        checkpoint()
 
     if "report" in completed:
         print(f"证据表：{output / 'W-11/evidence-appendix.csv'}")
@@ -297,13 +334,13 @@ def main(argv=None):
         tool = parser.parse_args(argv[1:])
         return subprocess.call([sys.executable, "-m", TOOLS[tool.name], *tool.args], cwd=ROOT)
 
-    parser = argparse.ArgumentParser(description="依次抽样、取全文、定位、判定、复核、核验引用作者声望并生成报告。",
-                                     epilog="用 run.py tools --help 查看 18 个独立工具。")
-    parser.add_argument("stage", nargs="?", choices=("all", *STAGES), default="all",
-                        help="默认运行全部阶段；指定单阶段时需先完成其前序阶段。")
+    parser = argparse.ArgumentParser(description="依次抽样、取全文、定位、大模型分类、汇总证据、核验作者声望并生成报告。",
+                                     epilog="用 run.py tools --help 查看独立工具。")
+    parser.add_argument("stage", nargs="?", choices=("all", *DISCOVERY_STAGES), default="all",
+                        help="默认运行全部阶段。在线模式的 review 汇总证据，单独运行时须先完成前序阶段。")
     parser.add_argument("--runs", type=Path, default=ROOT / "runs", help="冻结输入目录，默认是项目 runs。")
     parser.add_argument("--config", type=Path, help="教师与调查范围的 JSON 配置，参见 survey.example.json。")
-    parser.add_argument("--prominence-config", type=Path, help="声望核验规则与名录快照，默认 prominence.example.json。")
+    parser.add_argument("--prominence-config", type=Path, help="声望核验规则与名录快照，新调查默认使用 data/prominence/survey-rules.json。")
     parser.add_argument("--output", type=Path, help="输出目录，配置调查默认写入 runs-survey。")
     parser.add_argument("--live", action="store_true", help="对旧的固定样本执行在线模式。配置调查默认联网。")
     try:

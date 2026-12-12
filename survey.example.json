@@ -17,6 +17,7 @@
     "reuse_existing_pdfs": true,
     "openalex_grobid_fallback": false
   },
+  "positive_discovery": {"per_work": 4, "target_per_work": 3, "target_overrides": {}, "paragraphs": 3, "live_contexts": true},
   "budget": {
     "max_http_requests": 100,
     "max_http_requests_by_host": {},

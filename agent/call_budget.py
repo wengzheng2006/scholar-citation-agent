@@ -3,6 +3,7 @@
 import json
 import math
 import re
+import time
 from threading import Lock
 from urllib.parse import urlsplit
 
@@ -74,7 +75,14 @@ class CallBudget:
         data = {"limits": self.rules, "usage": self.usage, "paused": paused}
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        temp.replace(self.path)
+        for retry in range(5):
+            try:
+                temp.replace(self.path)
+                break
+            except PermissionError:
+                if retry == 4:
+                    raise
+                time.sleep(0.05 * (retry + 1))
 
     def check(self, name, used, limit, *, host=None):
         if limit is not None and used >= limit:

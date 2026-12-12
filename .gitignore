@@ -5,7 +5,10 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+/pytest-cache-files-*/
 
 /runs/
 /runs-*/
 /tmp/
+/data/prominence/backup-*/
+/models/openscholar-reranker/

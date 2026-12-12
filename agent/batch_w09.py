@@ -16,9 +16,8 @@ from .fetch import FetchClient, FetchError
 from .llm.anchored import window
 from .llm.context import digest
 from .llm.evaluate import abstract, read_jsonl
-from .llm.evaluate_anchored import input_fields, make_followup
-from .llm.final_subject import FINAL_PROMPT, FinalSubjectClassifier
-from .llm.anchored_v2 import NATURE_V2
+from .llm.evaluate_anchored import input_fields
+from .llm.survey_citation import POLICY as CLASSIFICATION_POLICY, PROMPT, SurveyCitationClassifier
 from .smoke_w03 import write_json
 from .stratified_sampling import stratified_select
 
@@ -129,7 +128,7 @@ def selected_anchor_specs(runs, output):
     return anchor_specs(read_json(runs / "W-06/representatives.json")["selected"])
 
 
-def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=None):
+def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=None, classify_scope=True):
     specs = selected_anchor_specs(runs, output)
     (output / "parsed").mkdir(exist_ok=True)
     index = None
@@ -153,7 +152,7 @@ def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=
             if hashlib.sha256(pdf.read_bytes()).hexdigest() != source["sha256"]:
                 raise ValueError("本地 PDF 与获取时的校验和不一致")
             verified_pdf = True
-            parsed = parse(pdf, anchor, recover_appendix=partial)
+            parsed = parse(pdf, anchor, recover_appendix=partial, classify_scope=classify_scope)
         except (OSError, RuntimeError, ValueError) as exc:
             if not partial:
                 raise
@@ -166,11 +165,14 @@ def locate_citations(runs, output, rows, *, partial=False, grobid=False, budget=
                 attempt = {"status": "NO_OPENALEX_KEY"}
             else:
                 try:
-                    attempt = recover(index.client, index.key, wid, source, output, anchor, parsed)
+                    attempt = recover(index.client, index.key, wid, source, output, anchor, parsed,
+                                      classify_scope=classify_scope)
                     candidate = attempt.pop("candidate", None)
                     if attempt["status"] == "LOCATED":
                         parsed = candidate
-                except (BudgetExceeded, FetchError, OSError, ValueError) as exc:
+                except BudgetExceeded as exc:
+                    attempt = {"status": "BUDGET_LIMIT", "reason": str(exc)}
+                except (FetchError, OSError, ValueError) as exc:
                     attempt = {"status": "NOT_COMPLETED", "reason": str(exc)}
             parsed["grobid"] = attempt
         write_json(output / "parsed" / f"{wid}.json", parsed)
@@ -185,7 +187,7 @@ def acquire(runs, output):
         raise ValueError("Use a new W-09 run directory")
     select_candidates(runs, output)
     rows = fetch_fulltexts(runs, output)
-    locate_citations(runs, output, rows)
+    locate_citations(runs, output, rows, classify_scope=False)
     write_json(output / "acquisition.json", rows)
 
 
@@ -197,9 +199,11 @@ def related_refs(quote, entries, targets):
     return [e["text"] for e in entries if e not in targets and names.intersection(words(e["text"]))][:10]
 
 
-def model_inputs(runs, output):
+def model_inputs(runs, output, *, candidates=None):
     specs = selected_anchor_specs(runs, output)
-    for candidate in read_json(output / "acquisition.json"):
+    if candidates is None:
+        candidates = read_json(output / "acquisition.json")
+    for candidate in candidates:
         key, w, source = candidate["anchor_key"], candidate["work"], candidate["fulltext"]
         wid = w["id"].rsplit("/", 1)[-1]
         base = {"work_id": wid, "anchor_key": key, "title": w["display_name"], "doi": w.get("doi"),
@@ -236,28 +240,35 @@ def model_inputs(runs, output):
             item = input_fields(w["display_name"], summary, spec_id, hit["marker"], refs, para, loc, windows)
             item["related_references"] = related_refs(hit["quote"], d["bibliography"]["entries"], d["targets"])
             yield {**base, "id": f"{wid}-{i:02d}", "in_text_marker": hit["marker"], "ref_entries": refs,
-                   "location": loc, "quote": item["quote"], "citation_input": item, "bibliography_status": d["bibliography"]["status"]}, item, make_followup(item, d, hit, spec)
+                   "location": loc, "quote": item["quote"], "citation_input": item, "bibliography_status": d["bibliography"]["status"]}, item, d["paragraphs"]
 
 
-def classify(runs, output, *, budget=None):
+def classify(runs, output, *, budget=None, ranking=None):
     ledger = output / "api-ledger.jsonl"
     if ledger.exists() and budget is None:
         raise ValueError("Use a new directory for another live model run")
-    write_json(output / "model-protocol.json", {"temperature": 0, "prompt_sha256": {
-        p.name: digest(p.read_text(encoding="utf-8")) for p in (FINAL_PROMPT, NATURE_V2)}, "phase": "W-09 frozen production protocol"})
-    classifier = FinalSubjectClassifier(output, cache=output / "model-cache" if budget else None, budget=budget)
+    write_json(output / "model-protocol.json", {"temperature": 0, "policy": CLASSIFICATION_POLICY,
+               "prompt_sha256": {PROMPT.name: digest(PROMPT.read_text(encoding="utf-8"))}})
+    rank = None
+    if ranking:
+        from .passage_ranking import OpenScholar
+
+        rank = OpenScholar(ranking["model_dir"], ranking["device"]).rank
+    classifier = SurveyCitationClassifier(output, cache=output / "model-cache" if budget else None,
+                                          budget=budget, rank=rank)
 
     def run(job):
-        base, item, followup = job
+        base, item, paragraphs = job
         if item is None:
-            return {**base, "automatic": {"attribution": "UNRESOLVED", "nature": [], "reason": base["reason"], "trace": []}}
-        try:
-            result = classifier.classify(item, run_id=base["id"], followup=followup)
-        except (RuntimeError, ValueError) as exc:
-            result = {"attribution": "UNRESOLVED", "nature": [], "evidence_quote": base["quote"],
-                      "reason": str(exc), "trace": [{"event": "MODEL_FAILURE", "outcome": str(exc)}]}
+            result = {"attribution": "UNRESOLVED", "nature": [], "reason": base["reason"], "trace": []}
+        else:
+            try:
+                result = classifier.classify(item, paragraphs, run_id=base["id"])
+            except (RuntimeError, ValueError) as exc:
+                result = {"attribution": "UNRESOLVED", "nature": [],
+                          "reason": str(exc), "trace": [{"event": "MODEL_FAILURE", "outcome": str(exc)}]}
         print(base["id"], result["attribution"], ",".join(result["nature"]), flush=True)
-        return {**base, "automatic": result}
+        return {**base, "automatic": {**result, "classification_policy": CLASSIFICATION_POLICY}}
 
     jobs = model_inputs(runs, output)
     if budget is not None:
@@ -265,7 +276,8 @@ def classify(runs, output, *, budget=None):
         rows = []
 
         def matches(job, row):
-            return ({k: v for k, v in row.items() if k != "automatic"} == job[0]
+            return (row["automatic"].get("classification_policy") == CLASSIFICATION_POLICY
+                    and {k: v for k, v in row.items() if k != "automatic"} == job[0]
                     and not any(step["event"] == "MODEL_FAILURE" for step in row["automatic"]["trace"]))
 
         try:
@@ -274,11 +286,12 @@ def classify(runs, output, *, budget=None):
             completed = {row["id"]: row for row in read_jsonl(progress)} if progress.is_file() else {}
             rows = []
             for job in model_inputs(runs, output):
-                base, item, followup = job
+                base, item, paragraphs = job
                 row = completed.get(base["id"])
                 if row is None or not matches(job, row):
-                    row = run((base, None, followup)) if item is None else {**base, "automatic": {
+                    row = run((base, None, paragraphs)) if item is None else {**base, "automatic": {
                         "attribution": "UNRESOLVED", "nature": [], "reason": str(exc),
+                        "classification_policy": CLASSIFICATION_POLICY,
                         "trace": [{"event": "MODEL_BUDGET_PENDING", "outcome": str(exc)}]}}
                 rows.append(row)
         write_jsonl(output / "raw-decisions.jsonl", rows)

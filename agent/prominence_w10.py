@@ -9,6 +9,7 @@ from .prominence_candidates import legacy_observations
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RULES = ROOT / "prominence.example.json"
+SURVEY_RULES = ROOT / "data/prominence/survey-rules.json"
 W10_REVIEWS = ROOT / "data/prominence/w10-review.jsonl"
 
 

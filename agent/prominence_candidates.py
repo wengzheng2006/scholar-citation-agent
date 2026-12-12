@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from .batch_sources import PAPER_TYPES, read_json
 from .llm.evaluate import read_jsonl
 from .llm.review_queue import POSITIVE
+from .field_roster import FIELD_FILES, load_fields, signature
 from .representatives_w06 import doi_value, norm_title
 
 
@@ -40,16 +41,33 @@ def openalex_observations(anchor, work, snapshot):
 
 def semantic_scholar_observations(path):
     for edge in read_jsonl(path):
-        paper = edge["citing"]
-        wid = paper["paperId"]
-        doi = doi_value((paper.get("externalIds") or {}).get("DOI"))
-        for position, author in enumerate(paper.get("authors") or [], 1):
-            name = author.get("name") or ""
-            yield {"anchor": edge["anchor"], "paper_id": wid, "title": paper["title"],
-                   "url": f"https://doi.org/{doi}" if doi else f"https://www.semanticscholar.org/paper/{wid}",
-                   "doi": doi, "source": "S2", "snapshot": path.name, "position": position,
-                   "s2_author_id": author.get("authorId") or "", "name": name, "raw_name": name,
-                   "institutions": [], "institution_ids": [], "raw_affiliation": []}
+        yield from semantic_scholar_authorships(edge, path.name)
+
+
+def semantic_scholar_authorships(edge, snapshot):
+    paper = edge["citing"]
+    wid = paper["paperId"]
+    doi = doi_value((paper.get("externalIds") or {}).get("DOI"))
+    for position, author in enumerate(paper.get("authors") or [], 1):
+        name = author.get("name") or ""
+        yield {"anchor": edge["anchor"], "paper_id": wid, "title": paper["title"],
+               "url": f"https://doi.org/{doi}" if doi else f"https://www.semanticscholar.org/paper/{wid}",
+               "doi": doi, "source": "S2", "snapshot": snapshot, "position": position,
+               "s2_author_id": author.get("authorId") or "", "name": name, "raw_name": name,
+               "institutions": [], "institution_ids": [], "raw_affiliation": []}
+
+
+def survey_teacher_exclusions(work, teacher):
+    aid = short_id(teacher.get("openalex_id"))
+    profile_path = work / "index" / "openalex-author.json"
+    profile = read_json(profile_path) if aid and profile_path.is_file() else {}
+    orcid = teacher.get("orcid") or (profile.get("orcid") if short_id(profile.get("id")) == aid else None)
+    excluded = {aid} if aid else set()
+    if orcid:
+        excluded.add("orcid:" + short_id(orcid).upper())
+    if sid := teacher.get("semantic_scholar_id"):
+        excluded.add("s2:" + str(sid))
+    return excluded
 
 
 def legacy_observations(runs):
@@ -89,9 +107,14 @@ def survey_observations(work):
                 yield from openalex_observations(key, row, f"W-09/index/{name}")
     if (path := work / "s2-citing-pool.jsonl").is_file():
         yield from semantic_scholar_observations(path)
+    if (path := work / "discovery/s2-citing-pool.jsonl").is_file():
+        for row in semantic_scholar_observations(path):
+            yield {**row, "snapshot": "W-09/discovery/s2-citing-pool.jsonl"}
 
 
 def identity_groups(rows):
+    if iter(rows) is rows:
+        rows = list(rows)
     people, roster_lookup = {}, defaultdict(set)
     oa_orcids, orcid_ids = defaultdict(set), defaultdict(set)
     for row in rows:
@@ -153,6 +176,7 @@ def load_rules(path):
         raise ValueError("priority_order 须逐项列出已有的四种排队信号。")
     roster = {}
     snapshots = []
+    load_fields(path, config, roster, snapshots)
     for spec in config["rosters"]:
         raw = (path.parent / spec["path"]).read_bytes()
         checksum = hashlib.sha256(raw).hexdigest()
@@ -168,13 +192,23 @@ def load_rules(path):
                     entries.append({"name": f"{cells[1]} {cells[0]}", "year": int(cells[5]),
                                     "quote": f"{cells[0]} {cells[1]} {cells[5]}"})
         elif spec["format"] == "json":
-            entries = read_json(path.parent / spec["path"])
+            document = read_json(path.parent / spec["path"])
+            if isinstance(document, dict):
+                if document.get("captured_on") != spec["captured_on"] or document.get("source_url") != spec["url"]:
+                    raise ValueError(f"名单快照的抓取日期或来源与配置不一致: {spec['path']}。")
+                entries = document["entries"]
+                source.update(coverage=document["coverage"], source_sha256=document["source_sha256"],
+                              entry_count=len(entries))
+                snapshots[-1] = dict(source)
+            else:
+                entries = document
         else:
             raise ValueError(f"不支持的名单格式: {spec['format']}。")
         if not entries:
             raise ValueError(f"名单快照没有可读条目: {spec['path']}。")
         for entry in entries:
-            roster.setdefault(norm_title(entry["name"]), []).append({**source, **entry})
+            for name in {norm_title(name) for name in [entry["name"], *entry.get("aliases", [])]} - {""}:
+                roster.setdefault(name, []).append({**source, **entry})
     metrics = {}
     if file := config.get("author_metrics"):
         metric_path = path.parent / file
@@ -197,15 +231,32 @@ def positive_leads(work):
     return leads
 
 
-def generate(rows, rules, roster, metrics, leads):
+def roster_matches(papers, names, ids, rules, roster):
+    names_for_matching = sorted({norm_title(name) for name in names if name})
+    if FIELD_FILES.keys() & rules.keys():
+        spellings = {*names, *(p.get("raw_name") for p in papers)}
+        names_for_matching += sorted({"field:" + signature(n) for n in spellings if n})
+        names_for_matching += ["id:" + cid for cid in ids]
+        names_for_matching += sorted({"orcid:" + p["orcid"] for p in papers if p.get("orcid")})
+    matches = []
+    for name in names_for_matching:
+        for entry in roster.get(name, []):
+            if entry not in matches:
+                matches.append(entry)
+    return matches
+
+
+def generate(rows, rules, roster, metrics, leads, *, excluded=frozenset()):
     candidates = []
     preferred = {norm_title(i) for i in rules.get("priority_institutions", [])}
     for person in identity_groups(rows).values():
         ids = sorted(person["aliases"])
+        if not excluded.isdisjoint(ids) or any(
+                paper.get("orcid") and "orcid:" + paper["orcid"] in excluded for paper in person["papers"]):
+            continue
         names = sorted(person["names"])
         papers = sorted(person["papers"], key=lambda p: (p["anchor"], p["paper_id"], p["source"], p["position"]))
-        names_for_matching = sorted({norm_title(name) for name in names if name})
-        matches = [entry for name in names_for_matching for entry in roster.get(name, [])]
+        matches = roster_matches(papers, names, ids, rules, roster)
         evidence_ids = sorted({eid for paper in papers for pid in (paper["paper_id"], paper.get("s2_paper_id"))
                                for eid in leads.get((paper["anchor"], pid), [])})
         institutions = {norm_title(i) for paper in papers for i in paper["institutions"]}
@@ -234,6 +285,10 @@ def generate(rows, rules, roster, metrics, leads):
     audit = sorted(remainder, key=lambda row: hashlib.sha256(f"{seed}\n{row['id']}".encode()).hexdigest())[:audit_count]
     sampled = {row["id"] for row in audit}
     main = [row for row in candidates if row["id"] not in sampled][:budget - audit_count]
+    if FIELD_FILES.keys() & rules.keys():
+        # All positive authors and roster hits bypass the ordinary review cap.
+        protected = [row for row in candidates if row["automatic"]["priority"] < 2]
+        main = protected + [row for row in remainder if row["id"] not in sampled][:budget - audit_count]
     selected = {row["id"]: i for i, row in enumerate([*main, *audit], 1)}
     for row in candidates:
         cid = row["id"]

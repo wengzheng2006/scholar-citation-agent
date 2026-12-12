@@ -1,0 +1,276 @@
+{
+  "review_budget": 5,
+  "audit_slots": 1,
+  "seed": "prominence-audit-v1",
+  "automatic_review_budget": 120,
+  "field_supplement": "field-supplement.json",
+  "manual_honors": "manual-honors.json",
+  "field_honors": "field-honors.json",
+  "field_leads": "field-leads.json",
+  "rosters": [],
+  "affiliation_roster": [
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "Massachusetts Institute of Technology (MIT)",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I63966007",
+      "rank": 1,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "1 Massachusetts Institute of Technology (MIT)",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 1 Massachusetts Institute of Technology (MIT)"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "Stanford University",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I97018004",
+      "rank": 2,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "2 Stanford University",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 2 Stanford University"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "Carnegie Mellon University",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I74973139",
+      "rank": 3,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "3 Carnegie Mellon University",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 3 Carnegie Mellon University"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "National University of Singapore",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I165932596",
+      "rank": 4,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "4 National University of Singapore",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 4 National University of Singapore"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "University of Oxford",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I40120149",
+      "rank": 4,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "4 University of Oxford",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 4 University of Oxford"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "University of California, Berkeley",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I95457486",
+      "rank": 6,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "6 University of California, Berkeley",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 6 University of California, Berkeley"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "Harvard University",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I136199984",
+      "rank": 7,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "7 Harvard University",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 7 Harvard University"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "University of Cambridge",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I241749",
+      "rank": 8,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "8 University of Cambridge",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 8 University of Cambridge"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "Nanyang Technological University",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I172675005",
+      "rank": 9,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "9 Nanyang Technological University",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 9 Nanyang Technological University"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "ETH Zurich",
+      "field": "QS 2026 计算机科学与信息系统",
+      "institution_id": "I35440088",
+      "rank": 10,
+      "source": {
+        "url": "https://www.qs-topuniversities.cn/en/university-rankings/university-subject-rankings/2026/computer-science-and-information-systems",
+        "captured_on": "2026-12-10",
+        "quote": "10 ETH Zurich",
+        "snapshot": {
+          "text": "QS World University Rankings by Subject 2026 · Computer Science and Information Systems · 10 ETH Zurich"
+        }
+      }
+    },
+    {
+      "label": "TOP_TEAM",
+      "name": "软件开发环境国家重点实验室",
+      "aliases": [
+        "State Key Laboratory of Software Development Environment",
+        "State Key Lab of Software Development Environment",
+        "State Key Lab for Software Development Environment"
+      ],
+      "field": "软件工程",
+      "source": {
+        "url": "https://is.buaa.edu.cn/en/gybh/Schools___Colleges/bj/School_of_Software.htm",
+        "quote": "State Key Laboratory of Software Development Environment (SKLSDE)",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "State Key Laboratory of Software Development Environment (SKLSDE)"
+        }
+      }
+    },
+    {
+      "label": "TOP_TEAM",
+      "name": "媒体融合生产技术与系统国家重点实验室",
+      "aliases": [
+        "State Key Laboratory of Media Convergence Production Technology and Systems"
+      ],
+      "field": "媒体融合",
+      "source": {
+        "url": "https://www.most.gov.cn/xxgk/xinxifenlei/fdzdgknr/qtwj/qtwj2019/201911/t20191112_149919.html",
+        "quote": "批准建设“媒体融合与传播国家重点实验室”“传播内容认知国家重点实验室”“媒体融合生产技术与系统国家重点实验室”",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "批准建设“媒体融合与传播国家重点实验室”“传播内容认知国家重点实验室”“媒体融合生产技术与系统国家重点实验室”"
+        }
+      }
+    },
+    {
+      "label": "TOP_TEAM",
+      "name": "智慧城市物联网国家重点实验室",
+      "aliases": [
+        "State Key Laboratory of Internet of Things for Smart City",
+        "智慧城市物聯網全國重點實驗室"
+      ],
+      "field": "智慧城市物联网",
+      "source": {
+        "url": "https://www.um.edu.mo/research/platforms/state-key-laboratories/",
+        "quote": "State Key Laboratory of Internet of Things for Smart City (University of Macau)",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "State Key Laboratory of Internet of Things for Smart City (University of Macau)"
+        }
+      }
+    },
+    {
+      "label": "TOP_TEAM",
+      "name": "多模态人工智能系统全国重点实验室",
+      "aliases": [
+        "State Key Laboratory of Multimodal Artificial Intelligence Systems",
+        "State Key Laboratory of Multimodal Ar- tificial Intelligence Systems"
+      ],
+      "field": "多模态人工智能",
+      "source": {
+        "url": "https://www.ia.ac.cn/jgsz/kyxt/dmtrgzn/",
+        "quote": "作为首批20家标杆全国重点实验室之一，2022年获科技部批准建设",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "作为首批20家标杆全国重点实验室之一，2022年获科技部批准建设"
+        }
+      }
+    },
+    {
+      "label": "TOP_TEAM",
+      "name": "认知智能全国重点实验室",
+      "aliases": [
+        "State Key Laboratory of Cognitive Intelligence",
+        "State Key Lab of Cognitive Intelligence"
+      ],
+      "field": "认知智能",
+      "source": {
+        "url": "https://cogskl.iflytek.com/",
+        "quote": "成为科技部遴选的首批20家全国重点实验室之一",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "成为科技部遴选的首批20家全国重点实验室之一"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "鹏城实验室",
+      "institution_id": "I4210136793",
+      "field": "网络通信与网络智能国家科研平台",
+      "source": {
+        "url": "https://admission.ucas.ac.cn/showarticle/Article/047420c8-14ba-442f-b09c-ee3b2f2c29f3/bfb91c65-1c24-46ac-ac59-60efb48ce0ef",
+        "quote": "鹏城实验室是中央批准成立的科研平台，是我国网络通信领域新型科研事业单位",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "鹏城实验室是中央批准成立的科研平台，是我国网络通信领域新型科研事业单位"
+        }
+      }
+    },
+    {
+      "label": "TOP_INSTITUTION",
+      "name": "上海人工智能实验室",
+      "institution_id": "I4391012619",
+      "field": "人工智能国家战略科研平台",
+      "source": {
+        "url": "https://www.shanghai.gov.cn/gwk/search/content/133ef7924c41434e8f74a7ce4d363def",
+        "quote": "我委已依托上海人工智能实验室，积极推进国家级人工智能大模型和开源生态建设工作",
+        "captured_on": "2026-12-10",
+        "snapshot": {
+          "text": "我委已依托上海人工智能实验室，积极推进国家级人工智能大模型和开源生态建设工作"
+        }
+      }
+    }
+  ]
+}

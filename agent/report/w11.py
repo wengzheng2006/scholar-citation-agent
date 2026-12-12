@@ -56,7 +56,7 @@ def sample_rows(evidence, papers, anchor_names=ANCHOR_NAMES):
             "location": proof.get("location"), "reference": proof.get("ref_entries"),
             "source_url": proof.get("source_url") or paper.get("doi"), "source_record": SOURCE_FILES["sample_evidence"],
             "source_id": record["id"], "same_use_as": record.get("same_use_as"),
-            "reason": (record.get("review") or {}).get("reason"),
+            "reason": record.get("classification_reason") or (record.get("review") or {}).get("reason"),
             "details": {"review_status": record["review_status"], "source_file": source_pdf,
                         "source_sha256": proof.get("source_sha256"), "version_read": proof.get("version_read"),
                         "positive_for_report": record["positive_for_report"]},
@@ -158,17 +158,21 @@ def build(out, *, frozen_sample=True, include_pdf=True):
                             "keyword_hit_edges", "keyword_hit_passages")}
     totals["fulltext_reviewed"] = sum(row["status"] != "PENDING_FULLTEXT" for row in decisions)
     totals["pending_fulltext"] = len(decisions) - totals["fulltext_reviewed"]
+    classification = sample.get("classification")
+    review = sample.get("review")
+    positive_count = classification["positive"] if classification else review["positive_publishable"]
     summary = {
         "sample_size": len(papers), "years": sample["years"], "fulltext_line": sample["fulltext_line"],
-        "semantic_line": sample["semantic_line"], "review": sample["review"],
+        "semantic_line": sample["semantic_line"],
+        **({"classification": classification} if classification else {"review": review}),
         "sample_scope": {"index": "OpenAlex", "snapshot_as_of": "2026-12-08", "per_anchor": 10,
-                         "positive_evidence": sample["review"]["positive_publishable"]},
+                         "positive_evidence": positive_count},
         "targeted_search": {"index": "Semantic Scholar", "scope": "命中诊断与核查计数",
                             "by_anchor": anchor_coverage, "totals": totals,
                             "unscanned": sorted(set(ANCHOR_NAMES) - scanned)},
         "sources": SOURCE_FILES,
     }
-    if len(papers) != 50 or (frozen_sample and sample["review"]["positive_publishable"]):
+    if len(papers) != 50 or (frozen_sample and positive_count):
         raise ValueError("W-09 statement needs to be revalidated against its frozen sample")
     if set(method_counts) != {"lgesql"} or method_counts["lgesql"] != len(method):
         raise ValueError("W-10 method-use scope has changed")
@@ -191,9 +195,10 @@ def build(out, *, frozen_sample=True, include_pdf=True):
                        summary["fulltext_line"]),
         summary_record("C03", "语义定位与归属", [SOURCE_FILES["sample"], SOURCE_FILES["sample_rows"]],
                        summary["semantic_line"]),
-        summary_record("C04", "W-09 正向结论与分级复核",
-                       [SOURCE_FILES[k] for k in ("sample", "review", "original", "sample_evidence")],
-                       summary["review"]),
+        summary_record("C04", "W-09 正向结论与大模型分类" if classification else "W-09 正向结论与分级复核",
+                       [SOURCE_FILES[k] for k in (("sample", "original", "sample_evidence") if classification else
+                                                ("sample", "review", "original", "sample_evidence"))],
+                       classification or review),
         summary_record("C05", "W-10 逐篇范围与命中流程",
                        [SOURCE_FILES[k] for k in ("s2", "screen", "review_existence", "retry")],
                        summary["targeted_search"]),

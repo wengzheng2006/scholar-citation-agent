@@ -7,7 +7,8 @@ from .context import digest
 from .evaluate import read_json, read_jsonl, write_json
 
 
-POSITIVE = {"ADOPT", "EXTEND", "PRAISE"}
+HISTORICAL_POSITIVE = {"ADOPT", "EXTEND", "PRAISE"}
+POSITIVE = HISTORICAL_POSITIVE | {"RESOURCE_REUSE"}
 
 
 def tiered_queue(decisions, *, seed):
@@ -16,7 +17,7 @@ def tiered_queue(decisions, *, seed):
         raise ValueError("Review queue requires unique citation and paper IDs")
     for row in decisions:
         decision = row["automatic"]
-        if POSITIVE.intersection(decision["nature"]):
+        if HISTORICAL_POSITIVE.intersection(decision["nature"]):
             positive.append(row["id"])
         elif decision["attribution"] == "ATTRIBUTED":
             remainder.append(row["id"])

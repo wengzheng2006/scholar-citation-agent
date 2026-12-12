@@ -18,10 +18,10 @@ from .smoke_w03 import write_json
 from .stratified_sampling import sample
 
 
-def parse(path, anchor, *, recover_appendix=False):
+def parse(path, anchor, *, recover_appendix=False, classify_scope=True):
     with fitz.open(path) as doc:
         parsed = extract(doc, recover_appendix=recover_appendix)
-    targets, hits = attribute(parsed, anchor)
+    targets, hits = attribute(parsed, anchor, classify_scope=classify_scope)
     return {"bibliography": {k: v for k, v in parsed.items() if k != "body"}, "paragraphs": parsed["body"],
             "targets": targets, "hits": hits}
 

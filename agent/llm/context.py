@@ -100,7 +100,7 @@ def estimate(usage):
 
 class CitationClassifier:
     def __init__(self, ledger, *, cache=None, post=None, prompt_path=PROMPT, input_validator=validate_input,
-                 decoder=validate, terminal_errors=(), budget=None):
+                 decoder=validate, terminal_errors=(), budget=None, max_tokens=650):
         self.ledger = ledger
         self.cache = cache
         self.post = post if post is not None else requests.post
@@ -112,6 +112,7 @@ class CitationClassifier:
         self.terminal_errors = set(terminal_errors)
         self.raw_responses = None
         self.budget = budget
+        self.max_tokens = max_tokens
 
     def cached_response(self, request_hash, content=None):
         if self.cache is None:
@@ -159,7 +160,7 @@ class CitationClassifier:
     def classify(self, item, *, run_id):
         self.input_validator(item)
         user = dump(item)
-        payload = {"model": MODEL, "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": 650,
+        payload = {"model": MODEL, "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": self.max_tokens,
                    "response_format": {"type": "json_object"},
                    "messages": [{"role": "system", "content": self.prompt}, {"role": "user", "content": user}]}
         request_hash = digest(dump(payload))

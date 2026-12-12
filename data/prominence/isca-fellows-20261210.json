@@ -1,0 +1,839 @@
+{
+  "captured_on": "2026-12-10",
+  "source_url": "https://www.isca-speech.org/ISCA-Fellow-Program",
+  "coverage": "ISCA Fellow 官方名录，2008–2026",
+  "source_sha256": "6a33c98487df1e98dddf35a760e5bd8bd3068c18cfb3161579e6090af29058c1",
+  "entries": [
+    {
+      "name": "Rolf Carlson",
+      "year": 2008,
+      "quote": "Carlson Rolf 2008",
+      "bindable": false
+    },
+    {
+      "name": "Paul Dalsgaard",
+      "year": 2008,
+      "quote": "Dalsgaard Paul 2008",
+      "bindable": false
+    },
+    {
+      "name": "Hiroya Fujisaki",
+      "year": 2008,
+      "quote": "Fujisaki Hiroya 2008",
+      "bindable": false
+    },
+    {
+      "name": "Sadaoki Furui",
+      "year": 2008,
+      "quote": "Furui Sadaoki 2008",
+      "bindable": false
+    },
+    {
+      "name": "Björn Granström",
+      "year": 2008,
+      "quote": "Granström Björn 2008",
+      "bindable": false
+    },
+    {
+      "name": "Julia Hirschberg",
+      "year": 2008,
+      "quote": "Hirschberg Julia 2008",
+      "bindable": false
+    },
+    {
+      "name": "Frederick Jelinek",
+      "year": 2008,
+      "quote": "Jelinek Frederick 2008",
+      "bindable": false
+    },
+    {
+      "name": "Roger Moore",
+      "year": 2008,
+      "quote": "Moore Roger 2008",
+      "bindable": false
+    },
+    {
+      "name": "Mari Ostendorf",
+      "year": 2008,
+      "quote": "Ostendorf Mari 2008",
+      "bindable": false
+    },
+    {
+      "name": "Louis Pols",
+      "year": 2008,
+      "quote": "Pols Louis 2008",
+      "bindable": false
+    },
+    {
+      "name": "Steve Young",
+      "year": 2008,
+      "quote": "Young Steve 2008",
+      "bindable": false
+    },
+    {
+      "name": "Victor Zue",
+      "year": 2008,
+      "quote": "Zue Victor 2008",
+      "bindable": false
+    },
+    {
+      "name": "Anne Cutler",
+      "year": 2009,
+      "quote": "Cutler Anne 2009",
+      "bindable": false
+    },
+    {
+      "name": "Wolfgang Hess",
+      "year": 2009,
+      "quote": "Hess Wolfgang 2009",
+      "bindable": false
+    },
+    {
+      "name": "Joseph Mariani",
+      "year": 2009,
+      "quote": "Mariani Joseph 2009",
+      "bindable": false
+    },
+    {
+      "name": "Hermann Ney",
+      "year": 2009,
+      "quote": "Ney Hermann 2009",
+      "bindable": false
+    },
+    {
+      "name": "Roberto Pieraccini",
+      "year": 2009,
+      "quote": "Pieraccini Roberto 2009",
+      "bindable": false
+    },
+    {
+      "name": "Elizabeth Shriberg",
+      "year": 2009,
+      "quote": "Shriberg Elizabeth 2009",
+      "bindable": false
+    },
+    {
+      "name": "Alex Acero",
+      "year": 2010,
+      "quote": "Acero Alex 2010",
+      "bindable": false
+    },
+    {
+      "name": "Janet Baker",
+      "year": 2010,
+      "quote": "Baker Janet 2010",
+      "bindable": false
+    },
+    {
+      "name": "John Hansen",
+      "year": 2010,
+      "quote": "Hansen John 2010",
+      "bindable": false
+    },
+    {
+      "name": "Lin-shan Lee",
+      "year": 2010,
+      "quote": "Lee Lin-shan 2010",
+      "aliases": [
+        "Lin shan Lee"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Nelson Morgan",
+      "year": 2010,
+      "quote": "Morgan Nelson 2010",
+      "bindable": false
+    },
+    {
+      "name": "Phil Woodland",
+      "year": 2010,
+      "quote": "Woodland Phil 2010",
+      "bindable": false
+    },
+    {
+      "name": "Abeer Alwan",
+      "year": 2011,
+      "quote": "Alwan Abeer 2011",
+      "bindable": false
+    },
+    {
+      "name": "Li Deng",
+      "year": 2011,
+      "quote": "Deng Li 2011",
+      "bindable": false
+    },
+    {
+      "name": "Adrian Fourcin",
+      "year": 2011,
+      "quote": "Fourcin Adrian 2011",
+      "bindable": false
+    },
+    {
+      "name": "Hynek Hermansky",
+      "year": 2011,
+      "quote": "Hermansky Hynek 2011",
+      "bindable": false
+    },
+    {
+      "name": "Bruce Millar",
+      "year": 2011,
+      "quote": "Millar Bruce 2011",
+      "bindable": false
+    },
+    {
+      "name": "Richard Stern",
+      "year": 2011,
+      "quote": "Stern Richard 2011",
+      "bindable": false
+    },
+    {
+      "name": "Chin-Hui Lee",
+      "year": 2012,
+      "quote": "Lee Chin-Hui 2012",
+      "aliases": [
+        "Chin Hui Lee"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "John Ohala",
+      "year": 2012,
+      "quote": "Ohala John 2012",
+      "bindable": false
+    },
+    {
+      "name": "Yoshinori Sagisaka",
+      "year": 2012,
+      "quote": "Sagisaka Yoshinori 2012",
+      "bindable": false
+    },
+    {
+      "name": "Stephanie Seneff",
+      "year": 2012,
+      "quote": "Seneff Stephanie 2012",
+      "bindable": false
+    },
+    {
+      "name": "Jerome Bellegarda",
+      "year": 2013,
+      "quote": "Bellegarda Jerome 2013",
+      "bindable": false
+    },
+    {
+      "name": "Hervé Bourlard",
+      "year": 2013,
+      "quote": "Bourlard Hervé 2013",
+      "bindable": false
+    },
+    {
+      "name": "Daniel Hirst",
+      "year": 2013,
+      "quote": "Hirst Daniel 2013",
+      "bindable": false
+    },
+    {
+      "name": "John Makhoul",
+      "year": 2013,
+      "quote": "Makhoul John 2013",
+      "bindable": false
+    },
+    {
+      "name": "Andreas Stolcke",
+      "year": 2013,
+      "quote": "Stolcke Andreas 2013",
+      "bindable": false
+    },
+    {
+      "name": "Keiichi Tokuda",
+      "year": 2013,
+      "quote": "Tokuda Keiichi 2013",
+      "bindable": false
+    },
+    {
+      "name": "James Glass",
+      "year": 2014,
+      "quote": "Glass James 2014",
+      "bindable": false
+    },
+    {
+      "name": "Dilek Hakkani-Tür",
+      "year": 2014,
+      "quote": "Hakkani-Tür Dilek 2014",
+      "aliases": [
+        "Dilek Hakkani Tür"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Michael Picheny",
+      "year": 2014,
+      "quote": "Picheny Michael 2014",
+      "bindable": false
+    },
+    {
+      "name": "Isabel Trancoso",
+      "year": 2014,
+      "quote": "Trancoso Isabel 2014",
+      "bindable": false
+    },
+    {
+      "name": "Jacqueline Vaissière",
+      "year": 2014,
+      "quote": "Vaissière Jacqueline 2014",
+      "bindable": false
+    },
+    {
+      "name": "Bayya Yegnanarayana",
+      "year": 2014,
+      "quote": "Yegnanarayana Bayya 2014",
+      "bindable": false
+    },
+    {
+      "name": "Pascale Fung",
+      "year": 2015,
+      "quote": "Fung Pascale 2015",
+      "bindable": false
+    },
+    {
+      "name": "Reinhold Häeb-Umbach",
+      "year": 2015,
+      "quote": "Häeb-Umbach Reinhold 2015",
+      "aliases": [
+        "Reinhold Häeb Umbach"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Lori Lamel",
+      "year": 2015,
+      "quote": "Lamel Lori 2015",
+      "bindable": false
+    },
+    {
+      "name": "David Nahamoo",
+      "year": 2015,
+      "quote": "Nahamoo David 2015",
+      "bindable": false
+    },
+    {
+      "name": "Marc Swerts",
+      "year": 2015,
+      "quote": "Swerts Marc 2015",
+      "bindable": false
+    },
+    {
+      "name": "Mary Harper",
+      "year": 2016,
+      "quote": "Harper Mary 2016",
+      "bindable": false
+    },
+    {
+      "name": "Helen Meng",
+      "year": 2016,
+      "quote": "Meng Helen 2016",
+      "bindable": false
+    },
+    {
+      "name": "Shrikanth Narayanan",
+      "year": 2016,
+      "quote": "Narayanan Shrikanth 2016",
+      "bindable": false
+    },
+    {
+      "name": "Steve Renals",
+      "year": 2016,
+      "quote": "Renals Steve 2016",
+      "bindable": false
+    },
+    {
+      "name": "Tanja Schultz",
+      "year": 2016,
+      "quote": "Schultz Tanja 2016",
+      "bindable": false
+    },
+    {
+      "name": "Chiu-yu Tseng",
+      "year": 2016,
+      "quote": "Tseng Chiu-yu 2016",
+      "aliases": [
+        "Chiu yu Tseng"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Alan Black",
+      "year": 2017,
+      "quote": "Black Alan 2017",
+      "bindable": false
+    },
+    {
+      "name": "Jean-Luc Gauvain",
+      "year": 2017,
+      "quote": "Gauvain Jean-Luc 2017",
+      "aliases": [
+        "Jean Luc Gauvain"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Bhuvana Ramabhadran",
+      "year": 2017,
+      "quote": "Ramabhadran Bhuvana 2017",
+      "bindable": false
+    },
+    {
+      "name": "Giuseppe Riccardi",
+      "year": 2017,
+      "quote": "Riccardi Giuseppe 2017",
+      "bindable": false
+    },
+    {
+      "name": "Michael Riley",
+      "year": 2017,
+      "quote": "Riley Michael 2017",
+      "bindable": false
+    },
+    {
+      "name": "Denis Burnham",
+      "year": 2018,
+      "quote": "Burnham Denis 2018",
+      "bindable": false
+    },
+    {
+      "name": "Carol Espy-Wilson",
+      "year": 2018,
+      "quote": "Espy-Wilson Carol 2018",
+      "aliases": [
+        "Carol Espy Wilson"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Keikichi Hirose",
+      "year": 2018,
+      "quote": "Hirose Keikichi 2018",
+      "bindable": false
+    },
+    {
+      "name": "Simon King",
+      "year": 2018,
+      "quote": "King Simon 2018",
+      "bindable": false
+    },
+    {
+      "name": "Haizhou Li",
+      "year": 2018,
+      "quote": "Li Haizhou 2018",
+      "affiliation": "The Chinese University of Hong Kong, Shenzhen",
+      "identity_source": {
+        "url": "https://www.slai.edu.cn/en/teacher/139",
+        "captured_on": "2026-12-10",
+        "quote": "Haizhou Li, Professor, Fellow of Singapore Academy of Engineering, IEEE Fellow, and ISCA Fellow, serves as the Dean of the School of Artificial Intelligence at The Chinese University of Hong Kong, Shenzhen",
+        "snapshot": {
+          "sha256": "90f631b594eaedaa29fe8319d0f382d5a781641ae71485068e758c95c585e708",
+          "text": "Haizhou Li, Professor, Fellow of Singapore Academy of Engineering, IEEE Fellow, and ISCA Fellow, serves as the Dean of the School of Artificial Intelligence at The Chinese University of Hong Kong, Shenzhen"
+        }
+      },
+      "affiliations": [
+        "Chinese Univ. of Hong Kong, Shenzhen",
+        "Chinese University of Hong Kong, Shenzhen",
+        "The Chinese Univ. of Hong Kong, Shenzhen"
+      ],
+      "bindable": true
+    },
+    {
+      "name": "Richard Schwartz",
+      "year": 2018,
+      "quote": "Schwartz Richard 2018",
+      "bindable": false
+    },
+    {
+      "name": "Martine Adda Decker",
+      "year": 2019,
+      "quote": "Adda Decker Martine 2019",
+      "aliases": [
+        "Decker Martine Adda"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Jennifer Cole",
+      "year": 2019,
+      "quote": "Cole Jennifer 2019",
+      "bindable": false
+    },
+    {
+      "name": "Mark Gales",
+      "year": 2019,
+      "quote": "Gales Mark 2019",
+      "bindable": false
+    },
+    {
+      "name": "Valerie Hazan",
+      "year": 2019,
+      "quote": "Hazan Valerie 2019",
+      "bindable": false
+    },
+    {
+      "name": "Douglas O'Shaughnessy",
+      "year": 2019,
+      "quote": "O'Shaughnessy Douglas 2019",
+      "bindable": false
+    },
+    {
+      "name": "Yannis Stylianou",
+      "year": 2019,
+      "quote": "Stylianou Yannis 2019",
+      "bindable": false
+    },
+    {
+      "name": "Christian Wellekens",
+      "year": 2019,
+      "quote": "Wellekens Christian 2019",
+      "bindable": false
+    },
+    {
+      "name": "Paavo Alku",
+      "year": 2020,
+      "quote": "Alku Paavo 2020",
+      "bindable": false
+    },
+    {
+      "name": "Catherine Best",
+      "year": 2020,
+      "quote": "Best Catherine 2020",
+      "bindable": false
+    },
+    {
+      "name": "Martin Cooke",
+      "year": 2020,
+      "quote": "Cooke Martin 2020",
+      "bindable": false
+    },
+    {
+      "name": "Thomas Hain",
+      "year": 2020,
+      "quote": "Hain Thomas 2020",
+      "bindable": false
+    },
+    {
+      "name": "Satoshi Nakamura",
+      "year": 2020,
+      "quote": "Nakamura Satoshi 2020",
+      "bindable": false
+    },
+    {
+      "name": "Björn Schuller",
+      "year": 2020,
+      "quote": "Schuller Björn 2020",
+      "bindable": false
+    },
+    {
+      "name": "Mary Beckman",
+      "year": 2021,
+      "quote": "Beckman Mary 2021",
+      "bindable": false
+    },
+    {
+      "name": "Jean-François Bonastre",
+      "year": 2021,
+      "quote": "Bonastre Jean-François 2021",
+      "aliases": [
+        "Jean François Bonastre"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Maxine Eskenazi",
+      "year": 2021,
+      "quote": "Eskenazi Maxine 2021",
+      "bindable": false
+    },
+    {
+      "name": "Eric Fosler-Lussier",
+      "year": 2021,
+      "quote": "Fosler-Lussier Eric 2021",
+      "affiliation": "The Ohio State University",
+      "identity_source": {
+        "url": "https://tdai.osu.edu/news/fosler-lussier-elected-isca-fellow",
+        "captured_on": "2026-12-10",
+        "quote": "Dr. Eric Fosler-Lussier",
+        "snapshot": {
+          "sha256": "c7fa9b551974ba6a72ff07276055186f52764d5be7d64af174e77861a6c0a7a3",
+          "text": "Dr. Eric Fosler-Lussier · The Ohio State University"
+        }
+      },
+      "aliases": [
+        "Eric Fosler Lussier"
+      ],
+      "affiliations": [
+        "Ohio State Univ.",
+        "Ohio State University",
+        "The Ohio State Univ."
+      ],
+      "bindable": true
+    },
+    {
+      "name": "Karen Livescu",
+      "year": 2021,
+      "quote": "Livescu Karen 2021",
+      "bindable": false
+    },
+    {
+      "name": "Yang Liu",
+      "year": 2021,
+      "quote": "Liu Yang 2021",
+      "bindable": false
+    },
+    {
+      "name": "DeLiang Wang",
+      "year": 2021,
+      "quote": "Wang DeLiang 2021",
+      "bindable": false
+    },
+    {
+      "name": "Dong Yu",
+      "year": 2021,
+      "quote": "Yu Dong 2021",
+      "bindable": false
+    },
+    {
+      "name": "David House",
+      "year": 2022,
+      "quote": "House David 2022",
+      "bindable": false
+    },
+    {
+      "name": "Hideki Kawahara",
+      "year": 2022,
+      "quote": "Kawahara Hideki 2022",
+      "bindable": false
+    },
+    {
+      "name": "Hema Murthy",
+      "year": 2022,
+      "quote": "Murthy Hema 2022",
+      "bindable": false
+    },
+    {
+      "name": "Tara Sainath",
+      "year": 2022,
+      "quote": "Sainath Tara 2022",
+      "bindable": false
+    },
+    {
+      "name": "Alex Waibel",
+      "year": 2022,
+      "quote": "Waibel Alex 2022",
+      "bindable": false
+    },
+    {
+      "name": "Heiga Zen",
+      "year": 2022,
+      "quote": "Zen Heiga 2022",
+      "bindable": false
+    },
+    {
+      "name": "Gerard Bailly",
+      "year": 2023,
+      "quote": "Bailly Gerard 2023",
+      "bindable": false
+    },
+    {
+      "name": "Mark Hasegawa-Johnson",
+      "year": 2023,
+      "quote": "Hasegawa-Johnson Mark 2023",
+      "aliases": [
+        "Mark Hasegawa Johnson"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Kate Knill",
+      "year": 2023,
+      "quote": "Knill Kate 2023",
+      "bindable": false
+    },
+    {
+      "name": "Hanseok Ko",
+      "year": 2023,
+      "quote": "Ko Hanseok 2023",
+      "bindable": false
+    },
+    {
+      "name": "Kikuo Maekawa",
+      "year": 2023,
+      "quote": "Maekawa Kikuo 2023",
+      "bindable": false
+    },
+    {
+      "name": "Elmar Noeth",
+      "year": 2023,
+      "quote": "Noeth Elmar 2023",
+      "bindable": false
+    },
+    {
+      "name": "Alex Potamianos",
+      "year": 2023,
+      "quote": "Potamianos Alex 2023",
+      "bindable": false
+    },
+    {
+      "name": "Shinji Watanabe",
+      "year": 2023,
+      "quote": "Watanabe Shinji 2023",
+      "bindable": false
+    },
+    {
+      "name": "Takayuki Arai",
+      "year": 2024,
+      "quote": "Arai Takayuki 2024",
+      "bindable": false
+    },
+    {
+      "name": "Kay Berkling",
+      "year": 2024,
+      "quote": "Berkling Kay 2024",
+      "bindable": false
+    },
+    {
+      "name": "Carlos Busso",
+      "year": 2024,
+      "quote": "Busso Carlos 2024",
+      "bindable": false
+    },
+    {
+      "name": "Sebastian Möller",
+      "year": 2024,
+      "quote": "Möller Sebastian 2024",
+      "bindable": false
+    },
+    {
+      "name": "Bhiksha Raj",
+      "year": 2024,
+      "quote": "Raj Bhiksha 2024",
+      "bindable": false
+    },
+    {
+      "name": "Torbjørn Svendsen",
+      "year": 2024,
+      "quote": "Svendsen Torbjørn 2024",
+      "bindable": false
+    },
+    {
+      "name": "Petra Wagner",
+      "year": 2024,
+      "quote": "Wagner Petra 2024",
+      "bindable": false
+    },
+    {
+      "name": "Nancy Chen",
+      "year": 2025,
+      "quote": "Chen Nancy 2025",
+      "bindable": false
+    },
+    {
+      "name": "Alejandrina Cristia",
+      "year": 2025,
+      "quote": "Cristia Alejandrina 2025",
+      "bindable": false
+    },
+    {
+      "name": "Emmanuel Dupoux",
+      "year": 2025,
+      "quote": "Dupoux Emmanuel 2025",
+      "bindable": false
+    },
+    {
+      "name": "Sanjeev Khudanpur",
+      "year": 2025,
+      "quote": "Khudanpur Sanjeev 2025",
+      "bindable": false
+    },
+    {
+      "name": "Hung-yi Lee",
+      "year": 2025,
+      "quote": "Lee Hung-yi 2025",
+      "aliases": [
+        "Hung yi Lee"
+      ],
+      "bindable": false
+    },
+    {
+      "name": "Thomas Quatieri",
+      "year": 2025,
+      "quote": "Quatieri Thomas 2025",
+      "bindable": false
+    },
+    {
+      "name": "Jan van Santen",
+      "year": 2025,
+      "quote": "van Santen Jan 2025",
+      "bindable": false
+    },
+    {
+      "name": "Kai Yu",
+      "year": 2025,
+      "quote": "Yu Kai 2025",
+      "bindable": false
+    },
+    {
+      "name": "Jan Cernocky",
+      "year": 2026,
+      "quote": "Cernocky Jan 2026",
+      "bindable": false
+    },
+    {
+      "name": "Sharon Gannot",
+      "year": 2026,
+      "quote": "Gannot Sharon 2026",
+      "bindable": false
+    },
+    {
+      "name": "Tatsuya Kawahara",
+      "year": 2026,
+      "quote": "Kawahara Tatsuya 2026",
+      "bindable": false
+    },
+    {
+      "name": "Jinyu Li",
+      "year": 2026,
+      "quote": "Li Jinyu 2026",
+      "bindable": false
+    },
+    {
+      "name": "Daniel Povey",
+      "year": 2026,
+      "quote": "Povey Daniel 2026",
+      "bindable": false
+    },
+    {
+      "name": "Odette Scharenborg",
+      "year": 2026,
+      "quote": "Scharenborg Odette 2026",
+      "bindable": false
+    },
+    {
+      "name": "Mike Seltzer",
+      "year": 2026,
+      "quote": "Seltzer Mike 2026",
+      "bindable": false
+    },
+    {
+      "name": "Rita Singh",
+      "year": 2026,
+      "quote": "Singh Rita 2026",
+      "bindable": false
+    }
+  ],
+  "enrichment": {
+    "version": "roster-enrichment-v1",
+    "enriched_on": "2026-12-11",
+    "names_cleaned": 0,
+    "entries_with_aliases": 12,
+    "entries_with_affiliation_variants": 2,
+    "entries_with_field": 0,
+    "scope": "仅新增 aliases / affiliations / field / bindable，未改动来源字段"
+  }
+}

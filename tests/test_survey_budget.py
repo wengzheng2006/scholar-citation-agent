@@ -12,7 +12,7 @@ from agent.call_budget import BudgetExceeded, CallBudget
 from agent.fetch import FetchClient, FetchError
 from agent.llm.context import CitationClassifier
 from agent.prominence_candidates import survey_observations
-from agent.survey import OpenAlex, select_survey
+from agent.survey import REPRESENTATIVE_SELECTION_POLICY, OpenAlex, representatives, select_survey
 from agent.survey_sources import normalize_s2, s2_citing_pool, source_settings
 
 
@@ -113,6 +113,45 @@ class BudgetTest(unittest.TestCase):
             self.assertEqual(executed, jobs)
 
 
+class RepresentativeSelectionTest(unittest.TestCase):
+    teacher = {"openalex_id": "A5043098653"}
+
+    def select(self, entries, count):
+        rows = []
+        for key, title, citations, position, corresponding in entries:
+            authorship = {"author": {"id": "https://openalex.org/A5043098653", "display_name": "Kai Yu"},
+                          "author_position": position}
+            if corresponding is not None:
+                authorship["is_corresponding"] = corresponding
+            rows.append({"id": f"https://openalex.org/{key}", "display_name": title, "publication_date": "2024-01-01",
+                         "type": "article", "cited_by_count": citations, "authorships": [authorship]})
+        index = Mock()
+        index.works.return_value = rows
+        return representatives(index, self.teacher, {"representative_years": [2020, 2026],
+                                                     "representative_count": count})
+
+    def test_kai_yu_snapshot_examples_rank_by_citations_within_leadership_tier(self):
+        rows = self.select([
+            ("W4409485028", "Developing ChemDFM", 204, "middle", True),
+            ("W4405381704", "ChemDFM-X", 44, "middle", True),
+            ("W4317897811", "OPAL", 23, "middle", True),
+            ("W4393161039", "SciEval", 215, "last", False),
+            ("W7131776479", "Is LLM a Reliable Reviewer?", 259, "last", None),
+            ("W3175488485", "LGESQL", 282, "last", False),
+        ], 3)
+        self.assertEqual([row["display_name"] for row in rows], ["LGESQL", "Is LLM a Reliable Reviewer?", "SciEval"])
+        self.assertEqual([row["teacher_role"] for row in rows], [1, 1, 1])
+
+    def test_first_last_and_corresponding_share_one_tier_above_other_authorship(self):
+        rows = self.select([
+            ("W1", "Middle author", 999, "middle", False),
+            ("W2", "Corresponding author", 10, "middle", True),
+            ("W3", "Last author", 20, "last", False),
+            ("W4", "First author", 30, "first", None),
+        ], 4)
+        self.assertEqual([row["teacher_role"] for row in rows], [2, 1, 3, 0])
+
+
 class SourceSettingsTest(unittest.TestCase):
     def test_openalex_partial_citations_reach_selection_and_prominence(self):
         anchor_id = "https://openalex.org/W100"
@@ -147,6 +186,7 @@ class SourceSettingsTest(unittest.TestCase):
             self.assertIn("游标", coverage["reason"])
             selection = json.loads((work / "selection.json").read_bytes())
             self.assertEqual(selection["sample_size"], 2)
+            self.assertEqual(selection["representative_selection_policy"], REPRESENTATIVE_SELECTION_POLICY)
             self.assertEqual(selection["representatives"][0]["citation_snapshots"], ["W100-cursor-1.json"])
             self.assertEqual({row["paper_id"] for row in survey_observations(work)}, {"W201", "W202"})
 
@@ -193,6 +233,28 @@ class SourceSettingsTest(unittest.TestCase):
         self.assertEqual(len(ranked), 1)
         self.assertEqual(ranked[0]["id"], oa["id"])
         self.assertEqual(ranked[0]["index_sources"], ["openalex", "semantic_scholar"])
+
+    def test_s2_budget_resume_fetches_only_the_unsaved_page(self):
+        anchor = {"title": "Anchor", "alternative_titles": [], "dois": ["10.1234/anchor"], "arxiv": []}
+        first = {"paperId": "a" * 40, "title": "First citing article"}
+        second = {"paperId": "b" * 40, "title": "Second citing article"}
+        replies = [{"title": "Anchor", "paperId": "c" * 40, "externalIds": {"DOI": "10.1234/anchor"}},
+                   {"data": [{"citingPaper": first, "contexts": ["first fragment"]}], "next": 100},
+                   BudgetExceeded("page budget")]
+        client = Mock()
+        client.get.side_effect = [Mock(body=json.dumps(reply).encode()) if isinstance(reply, dict) else reply
+                                  for reply in replies]
+        with tempfile.TemporaryDirectory() as tmp, patch("agent.survey_sources.s2_headers", return_value=None):
+            with self.assertRaisesRegex(BudgetExceeded, "page budget"):
+                s2_citing_pool(client, Path(tmp), "W101", anchor)
+            resumed = Mock()
+            resumed.get.return_value = Mock(body=json.dumps(
+                {"data": [{"citingPaper": second, "contexts": ["second fragment"]}]}).encode())
+            edges, coverage = s2_citing_pool(resumed, Path(tmp), "W101", anchor)
+        resumed.get.assert_called_once()
+        self.assertIn("offset=100", resumed.get.call_args.args[0])
+        self.assertEqual(coverage["status"], "COMPLETE")
+        self.assertEqual([edge["contexts"] for edge in edges], [["first fragment"], ["second fragment"]])
 
     def test_fulltext_route_allowlist_and_order(self):
         work = {"id": "https://openalex.org/W300", "display_name": "Citation Article", "doi": "10.18653/example",

@@ -9,7 +9,10 @@ from bs4 import BeautifulSoup
 
 from ..batch_w07 import write_jsonl
 from ..llm.evaluate import read_json, read_jsonl, write_json
-from ..llm.review_queue import POSITIVE
+from ..llm.review_queue import HISTORICAL_POSITIVE, POSITIVE
+from ..llm.survey_citation import CLASSIFIED, POLICY as CLASSIFICATION_POLICY
+
+PUBLICATION_POLICY = "source-evidence-v2"
 
 
 REPAIRS = {
@@ -45,35 +48,7 @@ def reference_entries(row):
     raise ValueError(f"Reference was not found in the original extraction: {row['id']}")
 
 
-def selected_evidence(row, *, reviewed, frozen_review=True, independent=None, parsed=None):
-    if independent and "position" in independent:
-        position = independent["position"]
-        context = row["citation_input"]["context"]
-        reference = independent.get("citation_sentence")
-        citation_position = reference["position"] if reference else position
-        action_text = context
-        if independent.get("contextual_review") and reference:
-            number = position["paragraph_number"]
-            if parsed is None or not 1 <= number <= len(parsed["paragraphs"]):
-                raise ValueError(f"Missing contextual action paragraph: {row['id']}")
-            paragraph = parsed["paragraphs"][number - 1]
-            if paragraph["paragraph_number"] != number or (position.get("pdf_page") is not None
-                                                           and position["pdf_page"] != paragraph.get("pdf_page")):
-                raise ValueError(f"Invalid contextual action position: {row['id']}")
-            action_text = paragraph["text"]
-        if (action_text[position["char_start"]:position["char_end"]] != independent["quote"]
-                or citation_position["paragraph_number"] != row["citation_input"]["target"]["paragraph_number"]
-                or context[citation_position["marker_char_start"]:citation_position["marker_char_end"]] != row["in_text_marker"]
-                or reference and context[citation_position["char_start"]:citation_position["char_end"]] != reference["quote"]):
-            raise ValueError(f"Invalid independent quote or citation offsets: {row['id']}")
-        return {"marker": row["in_text_marker"], "ref_entries": independent["matched_references"],
-                "quote": independent["quote"], "location": {"kind": "pdf_paragraph", **position},
-                "source_pdf": row["source"]["path"], "source_sha256": row["source"]["sha256"],
-                "version_read": row["source"]["version_read"], "supporting_evidence": [],
-                **({"citation_sentence": reference} if reference else {}),
-                **({"comparison_lead": independent["comparison_lead"]} if independent.get("comparison_lead") else {})}
-    if independent and not independent.get("source_verified"):
-        return None
+def selected_evidence(row, *, reviewed, frozen_review=True):
     if not row.get("quote"):
         return None
     auto = row["automatic"]
@@ -85,7 +60,12 @@ def selected_evidence(row, *, reviewed, frozen_review=True, independent=None, pa
     if (context[position["char_start"]:position["char_end"]] != quote
             or context[position["marker_char_start"]:position["marker_char_end"]] != row["in_text_marker"]):
         raise ValueError(f"Invalid original text or marker offsets: {row['id']}")
-    refs = reference_entries(row) if frozen_review else row["ref_entries"]
+    if frozen_review:
+        refs = reference_entries(row)
+    elif auto.get("classification_policy") == CLASSIFICATION_POLICY and auto.get("reference"):
+        refs = [auto["reference"]]
+    else:
+        refs = row["ref_entries"]
     return {"marker": row["in_text_marker"], "ref_entries": refs, "quote": quote,
             "location": {"kind": "pdf_paragraph", **position}, "supporting_evidence": auto.get("supporting_evidence", []),
             "source_pdf": row["source"]["path"], "source_sha256": row["source"]["sha256"],
@@ -143,34 +123,27 @@ def ratio(n, d):
     return {"numerator": n, "denominator": d, "rate": n / d if d else None}
 
 
-def independent_log(row, decision):
-    return {"reviewer": decision.get("reviewer", "独立模型复核"), "reason": decision["reason"],
-            "original_attribution": row["automatic"]["attribution"], "original_nature": row["automatic"]["nature"],
-            "reviewed_attribution": decision["attribution"], "reviewed_nature": decision["nature"],
-            "trace": decision["trace"]}
-
-
-def review_and_publish(runs, output, *, frozen_review=True, expected_papers=50, automated=None):
+def review_and_publish(runs, output, *, frozen_review=True, expected_papers=50, model_only=False):
     decisions = read_jsonl(output / "raw-decisions.jsonl")
-    queue = read_json(output / "review-queue.json")
-    manual, source_review, locate_review = (
-        read_json(path) if automated is None or path.is_file() else {}
-        for path in (output / "manual-decisions.json", output / "source-followup.json", output / "relocations.json")
-    )
+    queue = manual = source_review = locate_review = {}
+    if model_only:
+        if any(row["automatic"].get("classification_policy") != CLASSIFICATION_POLICY for row in decisions):
+            raise ValueError("请先用当前大模型流程运行 judge，再汇总引用证据。")
+    else:
+        queue = read_json(output / "review-queue.json")
+        manual, source_review, locate_review = (
+            read_json(output / name) for name in ("manual-decisions.json", "source-followup.json", "relocations.json")
+        )
     all_reviews = set(manual) | set(source_review) | set(locate_review)
-    required = set(queue["positive_full_review"] + queue["other_attributed_audit"] + queue["pending_full_review"])
-    if (automated is None and not required <= all_reviews) or not all_reviews <= {r["id"] for r in decisions}:
-        raise ValueError(f"Required manual reviews missing: {sorted(required - all_reviews)}")
+    if not model_only:
+        required = set(queue["positive_full_review"] + queue["other_attributed_audit"] + queue["pending_full_review"])
+        if not required <= all_reviews or not all_reviews <= {r["id"] for r in decisions}:
+            raise ValueError(f"Required manual reviews missing: {sorted(required - all_reviews)}")
+    positive_labels = POSITIVE if model_only else HISTORICAL_POSITIVE
     evidence, review_log, by_paper = [], [], defaultdict(list)
     for row in decisions:
         id_, auto = row["id"], row["automatic"]
-        independent = (automated or {}).get(id_)
-        auto_verified = bool(independent and independent["status"] == "AUTO_VERIFIED")
         status = "FULLTEXT" if row["source"]["status"] == "FULLTEXT" else "NO_FULLTEXT"
-        parsed = None
-        if independent and (independent.get("contextual_review") or
-                            (independent.get("adjacent") or {}).get("contextual_review")):
-            parsed = read_json(output / "parsed" / f"{row['work_id']}.json")
         if id_ in source_review:
             spec = source_review[id_]
             status = spec["status"]
@@ -182,13 +155,13 @@ def review_and_publish(runs, output, *, frozen_review=True, expected_papers=50, 
             triple = relocated(output, row, spec)
         else:
             final = manual.get(id_, [auto["attribution"], auto["nature"], auto["reason"]])
-            if independent:
-                final = [independent["attribution"], independent["nature"], independent["reason"]]
-            triple = selected_evidence(row, reviewed=id_ in manual or automated is not None,
-                                       frozen_review=frozen_review, independent=independent, parsed=parsed)
+            triple = selected_evidence(row, reviewed=id_ in manual or (model_only and not auto.get("position")),
+                                       frozen_review=frozen_review)
         attribution, nature, why = final
-        if set(nature) & POSITIVE and (not (id_ in all_reviews or auto_verified) or attribution != "ATTRIBUTED" or triple is None):
-            raise ValueError(f"Positive evidence has no confirming review: {id_}")
+        classified = model_only and attribution == "ATTRIBUTED" and bool(nature)
+        positive = bool(positive_labels.intersection(nature))
+        if positive and (not (classified or id_ in all_reviews) or attribution != "ATTRIBUTED" or triple is None):
+            raise ValueError(f"Positive evidence has no supporting classification and source: {id_}")
         review = None
         if id_ in all_reviews:
             review = {"reviewer": "Codex 人工原文复核", "original_attribution": auto["attribution"],
@@ -198,38 +171,19 @@ def review_and_publish(runs, output, *, frozen_review=True, expected_papers=50, 
                       "固定种子抽检" if id_ in queue["other_attributed_audit"] else "额外复查潜在正向"}
             review_log.append({"id": id_, "work_id": row["work_id"], **review, "original_source_status": row["source"]["status"],
                                "reviewed_source_status": status, "evidence": triple})
-        if independent:
-            review = independent_log(row, independent)
-            review_log.append({"id": id_, "work_id": row["work_id"], **review, "status": independent["status"],
-                               "original_source_status": row["source"]["status"], "reviewed_source_status": status, "evidence": triple})
         item = {"id": id_, "work_id": row["work_id"], "anchor_key": row["anchor_key"], "verifiability": status if triple or status != "FULLTEXT" else "LOCATE_FAILED",
                 "attribution": attribution, "nature": nature, "evidence": triple,
-                "review_status": independent["status"] if independent else "REVIEWED" if review else "NOT_IN_AUDIT",
+                "review_status": (CLASSIFIED if classified else "PENDING") if model_only
+                                 else "REVIEWED" if review else "NOT_IN_AUDIT",
                 "review": review, "same_use_as": SAME_USE.get(id_) if frozen_review else None,
-                "positive_for_report": bool(POSITIVE.intersection(nature)),
+                "positive_for_report": positive,
                 "automatic_original_id": id_}
-        if auto_verified:
-            item.update(joint_objects=independent["joint_objects"],
-                        evidence_policy=independent.get("evidence_policy"),
+        if model_only:
+            item.update(classification_policy=CLASSIFICATION_POLICY, classification_reason=why,
+                        uses=auto.get("uses", []), joint_objects=auto.get("joint_objects", []),
                         evaluation_attribution="CITING_PAPER" if "PRAISE" in nature else None)
-            if binding := independent.get("evaluation_binding"):
-                item["evaluation_binding"] = binding
-            if binding := independent.get("method_binding"):
-                item["method_binding"] = binding
         evidence.append(item)
         by_paper[row["work_id"]].append(item)
-        if adjacent := (independent or {}).get("adjacent"):
-            proof = selected_evidence(row, reviewed=True, frozen_review=False, independent=adjacent, parsed=parsed)
-            review = independent_log(row, adjacent)
-            extra = {"id": adjacent["id"], "work_id": row["work_id"], "anchor_key": row["anchor_key"],
-                     "verifiability": "FULLTEXT", "attribution": adjacent["attribution"], "nature": adjacent["nature"],
-                     "evidence": proof, "review_status": adjacent["status"], "review": review, "same_use_as": None,
-                     "positive_for_report": bool(POSITIVE.intersection(adjacent["nature"])), "automatic_original_id": id_,
-                     "evidence_policy": adjacent.get("evidence_policy"), "method_binding": adjacent["method_binding"]}
-            evidence.append(extra)
-            by_paper[row["work_id"]].append(extra)
-            review_log.append({"id": extra["id"], "work_id": row["work_id"], **review, "status": adjacent["status"],
-                               "original_source_status": "FULLTEXT", "reviewed_source_status": "FULLTEXT", "evidence": proof})
     papers = []
     acquisition = read_json(output / "acquisition.json")
     for candidate in acquisition:
@@ -267,35 +221,41 @@ def review_and_publish(runs, output, *, frozen_review=True, expected_papers=50, 
                                   "all_paper_outcomes": dict(Counter(p["attribution"] for p in papers)),
                                   "contexts_before_use_merge": dict(by_context), "canonical_contexts_after_use_merge": dict(canonical_attr),
                                   "canonical_primary_nature": dict(groups)},
-                "review": {"records_manually_checked": len(all_reviews), "positive_model_results": len(queue["positive_full_review"]),
-                           "other_attributed_audit": ratio(len(queue["other_attributed_audit"]), queue["other_attributed_denominator"]),
-                           "pending_entries_checked": len(queue["pending_full_review"]),
-                           "positive_publishable": sum(c["positive_for_report"] and not c["same_use_as"] for c in contexts)},
                 "years": dict(sorted(Counter(p["publication_date"][:4] for p in papers).items()))}
-    if automated is not None:
-        coverage["review"].update(automated_attempted=sum(r["review_status"] in ("AUTO_VERIFIED", "PENDING") for r in evidence),
-                                  automated_verified=sum(r["review_status"] == "AUTO_VERIFIED" for r in evidence),
-                                  pending_records=sum(row["review_status"] == "PENDING" for row in evidence),
-                                  other_attributed_audit=ratio(len(set(queue["other_attributed_audit"]) & (
-                                      all_reviews | {row["id"] for row in evidence if row["review_status"] == "AUTO_VERIFIED"})),
-                                      queue["other_attributed_denominator"]),
-                                  positive_language_screened=len(queue["positive_language_screen"]),
-                                  pending_entries_checked=len(set(queue["pending_full_review"]) & (all_reviews | set(automated))))
+    positive_count = sum(c["positive_for_report"] and not c["same_use_as"] for c in contexts)
+    if model_only:
+        coverage["classification"] = {"policy": CLASSIFICATION_POLICY, "records": len(evidence),
+                                      "classified": sum(c["review_status"] == CLASSIFIED for c in evidence),
+                                      "pending": sum(c["review_status"] == "PENDING" for c in evidence),
+                                      "positive": positive_count,
+                                      "has_raw_responses": (output / "model-raw.jsonl").is_file()}
+    else:
+        coverage["review"] = {"records_manually_checked": len(all_reviews), "positive_model_results": len(queue["positive_full_review"]),
+                              "other_attributed_audit": ratio(len(queue["other_attributed_audit"]), queue["other_attributed_denominator"]),
+                              "pending_entries_checked": len(queue["pending_full_review"]), "positive_publishable": positive_count}
+        # Keep the serialized field order used by historical W-09/W-11 replays.
+        coverage["years"] = coverage.pop("years")
     write_jsonl(output / "evidence-table.jsonl", evidence)
     write_jsonl(output / "paper-coverage-table.jsonl", papers)
-    write_jsonl(output / "review-log.jsonl", review_log)
+    if not model_only:
+        write_jsonl(output / "review-log.jsonl", review_log)
     write_json(output / "coverage.json", coverage)
 
     actions = Counter()
     examples = []
+    outcomes = {item["id"]: item["attribution"] for item in evidence}
     for row in decisions:
         for phase in row["automatic"]["trace"]:
             if phase["event"] == "machine_recheck":
                 trace = phase["decision"]
                 actions.update(step["action"] for step in trace["steps"])
-                result = next(c for c in evidence if c["id"] == row["id"])
                 examples.append({"id": row["id"], "trigger": phase["action"], "decision": trace,
-                                 "automatic_outcome": row["automatic"]["attribution"], "final_outcome": result["attribution"]})
+                                 "automatic_outcome": row["automatic"]["attribution"], "final_outcome": outcomes[row["id"]]})
+            elif phase["event"] == "model_requested_context":
+                actions[phase["action"]] += 1
+                examples.append({"id": row["id"], "trigger": phase["action"],
+                                 "paragraphs": [w["paragraph_number"] for w in phase["windows"]],
+                                 "final_outcome": outcomes[row["id"]]})
     write_json(output / "decision-summary.json", {"triggered_model_followups": len(examples), "action_counts": dict(actions), "cases": examples})
     print(coverage)
 

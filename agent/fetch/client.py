@@ -121,7 +121,8 @@ class FetchClient:
                 url TEXT, headers TEXT, body BLOB
             )""")
 
-    def get(self, url: str, *, headers: dict[str, str] | None = None, cache: bool = True) -> FetchResponse:
+    def get(self, url: str, *, headers: dict[str, str] | None = None, cache: bool = True,
+            validate_url=None, max_bytes=None) -> FetchResponse:
         _, host, _ = _origin(url)
         request_id = uuid.uuid4().hex
         request_headers = {"user-agent": "scholar-citation-agent/1.0"}
@@ -130,11 +131,18 @@ class FetchClient:
         if cache:
             hit = self._cached(cache_key)
             if hit is not None:
+                if validate_url:
+                    validate_url(url)
+                    validate_url(hit.url)
+                if max_bytes and len(hit.body) > max_bytes:
+                    raise FetchError(url, "body_too_large")
                 self._record(request_id, url, source="cache", status=hit.status, bytes=len(hit.body))
                 return hit
 
         for hop in range(6):
-            result = self._get_hop(request_id, url, host, request_headers, hop)
+            if validate_url:
+                validate_url(url)
+            result = self._get_hop(request_id, url, host, request_headers, hop, max_bytes)
             if isinstance(result, tuple):
                 response, permits_cache = result
                 break
@@ -165,7 +173,7 @@ class FetchClient:
         return FetchResponse(row[0], row[1], json.loads(row[2]), row[3], from_cache=True)
 
     def _get_hop(
-        self, request_id: str, url: str, host: str, headers: dict[str, str], hop: int,
+        self, request_id: str, url: str, host: str, headers: dict[str, str], hop: int, max_bytes=None,
     ) -> str | tuple[FetchResponse, bool]:
         for attempt in range(1, self._max_attempts + 1):
             try:
@@ -180,7 +188,9 @@ class FetchClient:
             try:
                 with self._opener.open(Request(url, headers=headers), timeout=self._timeout) as raw:
                     status = raw.status
-                    body = raw.read()
+                    body = raw.read(max_bytes + 1) if max_bytes else raw.read()
+                    if max_bytes and len(body) > max_bytes:
+                        raise FetchError(url, "body_too_large")
                     response = FetchResponse(status, _public_url(url), {
                         key.lower(): value for key, value in raw.headers.items() if key.lower() in _PUBLIC_HEADERS
                     }, body)

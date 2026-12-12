@@ -105,7 +105,7 @@ def decide(text, start, end, refs, anchor, narrative):
     return "AMBIGUOUS", "BIBLIOGRAPHY_MATCH_WITH_WEAK_SEMANTIC_LINK"
 
 
-def attribute(parsed, anchor):
+def attribute(parsed, anchor, *, classify_scope=True):
     targets = target_entries(parsed["entries"], anchor)
     hits = []
     for para in parsed["body"] if targets else []:
@@ -115,11 +115,13 @@ def attribute(parsed, anchor):
             if (start, end) in seen:
                 continue
             seen.add((start, end))
-            decision, reason = decide(text, start, end, refs, anchor, narrative)
             lo, hi = context_span(text, start, end)
             qstart, qend = max(lo, start - 320), min(hi, end + 320)
-            hits.append({"marker": text[start:end], "quote": text[qstart:qend], "attribution": decision,
-                         "reason": reason, "ref_entries": refs,
+            scope = {}
+            if classify_scope:
+                decision, reason = decide(text, start, end, refs, anchor, narrative)
+                scope = {"attribution": decision, "reason": reason}
+            hits.append({"marker": text[start:end], "quote": text[qstart:qend], **scope, "ref_entries": refs,
                          "matched_references": [reference_version(e, anchor) for e in refs if e in targets],
                          "location": {"paragraph_number": para["paragraph_number"], "char_start": qstart, "char_end": qend,
                                       "marker_char_start": start, "marker_char_end": end}})

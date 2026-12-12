@@ -70,16 +70,16 @@ def read_bibliography(xml, anchor):
             "tei_target_mentions": sum(key in ids for key in linked)}
 
 
-def locate_with_tei(xml, anchor, native):
+def locate_with_tei(xml, anchor, native, *, classify_scope=True):
     bibliography = read_bibliography(xml, anchor)
     paragraphs = native["paragraphs"]
     # OpenAlex's archived TEI need not contain coordinates. Read the validated PDF's
     # paragraphs for the final quote, marker, page and offsets.
-    targets, hits = attribute({**bibliography, "body": paragraphs}, anchor)
+    targets, hits = attribute({**bibliography, "body": paragraphs}, anchor, classify_scope=classify_scope)
     return {"bibliography": bibliography, "paragraphs": paragraphs, "targets": targets, "hits": hits}
 
 
-def recover(client, key, wid, source, output, anchor, native):
+def recover(client, key, wid, source, output, anchor, native, *, classify_scope=True):
     url = f"https://content.openalex.org/works/{wid}"
     headers = {"Authorization": f"Bearer {key}"}
     directory = output / "grobid"
@@ -96,7 +96,7 @@ def recover(client, key, wid, source, output, anchor, native):
         xml = gzip.decompress(response.body) if response.body.startswith(b"\x1f\x8b") else response.body
         directory.mkdir(exist_ok=True)
         snapshot.write_bytes(xml)
-    candidate = locate_with_tei(xml, anchor, native)
+    candidate = locate_with_tei(xml, anchor, native, classify_scope=classify_scope)
     return {"status": "LOCATED" if candidate["hits"] else "NO_VERIFIED_MARKER", "candidate": candidate,
             "source": url + ".grobid-xml", "path": snapshot.relative_to(output).as_posix(),
             "sha256": hashlib.sha256(xml).hexdigest(), "pdf_sha256": source["sha256"],
