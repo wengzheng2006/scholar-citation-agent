@@ -8,7 +8,7 @@ from .evaluate import read_json, read_jsonl, write_json
 
 
 HISTORICAL_POSITIVE = {"ADOPT", "EXTEND", "PRAISE"}
-POSITIVE = HISTORICAL_POSITIVE | {"RESOURCE_REUSE"}
+POSITIVE = HISTORICAL_POSITIVE | {"RESOURCE_REUSE", "IMPLEMENTED_INSPIRATION"}
 
 
 def tiered_queue(decisions, *, seed):

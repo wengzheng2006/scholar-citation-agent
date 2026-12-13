@@ -9,7 +9,7 @@ from .context import ATTRIBUTIONS, LABELS, CitationClassifier
 from .review_queue import POSITIVE
 
 
-POLICY = "llm-citation-v4"
+POLICY = "llm-citation-v5"
 PROMPT = Path(__file__).with_name("survey_citation.prompt.txt")
 CLASSIFIED = "MODEL_CLASSIFIED"
 LEGACY_REVIEWED = {"REVIEWED", "AUTO_VERIFIED"}
@@ -116,6 +116,17 @@ class SurveyCitationClassifier:
                                         input_validator=anchored_input, decoder=decode, budget=budget, max_tokens=1200)
         self.model.raw_responses = output / "model-raw.jsonl"
         self.rank = rank
+
+    def review(self, item, paragraphs, *, run_id, abstract=""):
+        """Re-read the source without exposing initial labels, reasoning or screening verdict."""
+        extra = expand_context(item, paragraphs, self.rank)
+        instruction = ("独立核查目标引用。检查跨页续句、图注、并引对象与实施主体。"
+                       "原作摘要仅用于识别贡献，不能作为引用论文的实施证据。"
+                       "区分实际沿用、跨场景验证、已实施的设计启发和一般背景。"
+                       "证据不足保留非正向或不确定，不能从相似性推定归属。")
+        enriched = {**item, "windows": [*item["windows"], *extra],
+                    "review_task": instruction, "original_abstract": abstract}
+        return self.classify(enriched, paragraphs, run_id=run_id + ":review", full_paragraph=True)
 
     def classify(self, item, paragraphs, *, run_id, full_paragraph=False):
         target = item["target"]

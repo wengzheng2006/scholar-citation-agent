@@ -14,7 +14,7 @@ from .appendix import citation_rows
 
 
 NATURE = {"ADOPT": "方法采用", "EXTEND": "方法扩展", "PRAISE": "明确肯定", "RESOURCE_REUSE": "资源复用",
-          "INSPIRATION": "设计启发",
+          "INSPIRATION": "设计启发（未确认实施）", "IMPLEMENTED_INSPIRATION": "受启发并实施",
           "BASELINE": "基线比较", "BACKGROUND": "背景提及", "NEGATIVE": "局限或负面评价"}
 STATES = {"FULLTEXT": "已取得正文", "NO_FULLTEXT": "缺可核查全文", "ABSTRACT_ONLY": "仅书目或摘要",
           "LOCATE_FAILED": "有全文，正文位置未核实", "REPRESENTATIVE": "代表作筛选记录",

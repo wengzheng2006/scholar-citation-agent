@@ -24,6 +24,7 @@ CUES = {
     "ADOPT": r"采用|沿用|沿袭|引入|使用|借用|选用|接入|作为|用作|按照|遵循|继承|沿着|依照|选取|替换|依据|用于|借鉴|选为|保留",
     "EXTEND": r"扩展|拓展|延伸|改进|改造|推广|迁移|拓宽|基础上|改写|发展|扩充|新增|增设|引入新",
     "PRAISE": r"肯定|评价|出色|突出|优异|优秀|领先|认可|优越|良好|卓越|先进|称赞|表现|赞赏|赞扬",
+    "IMPLEMENTED_INSPIRATION": r"启发|启示",
     "RESOURCE_REUSE": r"数据|题|基准|代码|资源|权重|样本|工具|评测集|测试集|检查点|语料|模型文件",
 }
 
@@ -181,7 +182,7 @@ def validate_lead(raw, item):
         raise ValueError("SCHEMA_FIELDS")
     kinds = {item[r]["kind"] for r in refs}
     patterns = {"ADOPT": "沿用|采用", "EXTEND": "扩展|拓展", "PRAISE": "肯定|赞扬|认可",
-                "RESOURCE_REUSE": "复用"}
+                "RESOURCE_REUSE": "复用", "IMPLEMENTED_INSPIRATION": "启发|启示"}
     mentioned = {label for label, pattern in patterns.items() if re.search(pattern, text)}
     if kinds != mentioned or kinds != {v["kind"] for v in item.values()} or len(kinds) != len(refs):
         raise ValueError("INVALID_NATURE")

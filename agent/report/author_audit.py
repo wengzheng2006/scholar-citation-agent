@@ -1,5 +1,6 @@
 """Render an auditable roster of positive-paper candidate records and the supporting papers."""
 from .survey_evidence import web_link
+from ..llm.review_queue import POSITIVE
 from ..llm.evaluate import read_json, read_jsonl
 from ..prominence import CANDIDATES_FILE, ATTEMPTS_FILE
 
@@ -35,7 +36,7 @@ def build_audit(destination, appendix, summary, environment, labels, nature):
                     person["honors"][h["label"], h["source"]["quote"]] = h
                 paper = person["papers"].setdefault((row["anchor_key"], row["paper_id"]),
                            {"row": row, "uses": {}, "author": author})
-                paper["uses"][eid] = sorted(set(row["nature"]) & {"ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE"})
+                paper["uses"][eid] = sorted(set(row["nature"]) & POSITIVE)
                 matches.append(pid)
         indicators = [m for m in c["automatic"]["roster_matches"] if m["label"] == "RESEARCH_METRICS"]
         records.append({"id": cid, "name": " / ".join(c["names"]), "leads": leads,

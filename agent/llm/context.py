@@ -21,7 +21,7 @@ MODEL = "deepseek-flash"
 API = "https://api.deepseek.com/chat/completions"
 PRICING_URL = "https://api-docs.deepseek.com/quick_start/pricing/"
 PEAK_USD_PER_MILLION = {"input_hit": 0.006, "input_miss": 0.30, "output": 1.20}
-LABELS = {"ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE", "BASELINE", "BACKGROUND", "NEGATIVE", "INSPIRATION"}
+LABELS = {"IMPLEMENTED_INSPIRATION", "ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE", "BASELINE", "BACKGROUND", "NEGATIVE", "INSPIRATION"}
 ATTRIBUTIONS = {"ATTRIBUTED", "AMBIGUOUS", "UNRESOLVED"}
 ACTIONS = {"NONE", *RECHECK_ACTIONS}
 FIELDS = {"nature", "attribution", "evidence_quote", "confidence", "reason", "next_action"}
@@ -105,6 +105,9 @@ class CitationClassifier:
         self.cache = cache
         self.post = post if post is not None else requests.post
         self.prompt = prompt_path.read_text(encoding="utf-8")
+        if "{{positive_criteria}}" in self.prompt:
+            criteria = Path(__file__).with_name("positive_criteria.txt").read_text(encoding="utf8")
+            self.prompt = self.prompt.replace("{{positive_criteria}}", criteria)
         self.version = self.prompt.splitlines()[0].split()[-1]
         self.prompt_sha256 = digest(self.prompt)
         self.input_validator = input_validator

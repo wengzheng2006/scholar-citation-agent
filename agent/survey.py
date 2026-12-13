@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from .llm.review_queue import POSITIVE
+
 
 REPRESENTATIVE_SELECTION_POLICY = "openalex-leadership-tier-v1"
 
@@ -68,7 +70,7 @@ def validate_config(config):
         values = focus.get(key, [])
         if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
             raise ValueError(f"{key} 应为非空文本列表")
-    if set(focus.get("citation_types", [])) - {"ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE"}:
+    if set(focus.get("citation_types", [])) - POSITIVE:
         raise ValueError("重点用途无效")
     if not isinstance(focus.get("question", ""), str):
         raise ValueError("重点问题应为文本")

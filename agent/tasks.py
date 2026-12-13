@@ -32,7 +32,7 @@ FIELDS = [
     ("budget.max_model_tokens", "Token 上限", "int"),
     ("budget.max_model_estimated_usd", "预估费用上限（美元）", "float"),
     ("focus.research_directions", "关注词（建议使用英文论文关键词）", "list"),
-    ("focus.citation_types", "重点用途 ADOPT / EXTEND / PRAISE / RESOURCE_REUSE", "list"),
+    ("focus.citation_types", "重点用途 ADOPT / EXTEND / PRAISE / RESOURCE_REUSE / IMPLEMENTED_INSPIRATION", "list"),
     ("focus.question", "重点问题", "text"),
 ]
 

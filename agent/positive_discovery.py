@@ -30,7 +30,7 @@ from .representatives_w06 import doi_value, norm_title
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "directed-only-v5"
+DISCOVERY_POLICY = "directed-review-v6"
 SIGNALS = {
     "adoption": (6, r"\b(?:we|our\s+(?:study|method|evaluation|framework|system|experiments?))\b[^.!?]{0,85}\b(?:adopt|use|employ|implement|apply|utilize|utilise|follow|incorporat|integrat|reproduc|replicat|leverage|replace|build|choos|chose|select|sample)\w*\b"),
     "extension": (5, r"\b(?:build(?:ing|s|t)?\s+(?:up)?on|extend(?:s|ed|ing)?|adapt(?:s|ed|ing)?|based\s+on|replace\w*[^.!?]{0,65}\bwith)\b"),
@@ -344,6 +344,57 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
     return history, cursors, stops
 
 
+def assess(proposal, classifier, focus, *, review=False, abstract=""):
+    score, _, hits, (base, item, paragraphs) = proposal
+    try:
+        name = f"{base['anchor_key']}:{base['id']}"
+        if focus:
+            item = {**item, "调查偏好（仅选择相关证据，不改变判定标准）": focus}
+        if review:
+            decision = classifier.review(item, paragraphs, run_id=name, abstract=abstract)
+        else:
+            decision = classifier.classify(item, paragraphs, run_id=name, full_paragraph=True)
+    except BudgetExceeded as exc:
+        return None, str(exc)
+    except (RuntimeError, ValueError) as exc:
+        decision = {"attribution": "UNRESOLVED", "nature": [], "reason": str(exc), "uses": []}
+    uses = [{**use, "pdf_page": paragraphs[use["paragraph_number"] - 1].get("pdf_page")}
+            for use in decision["uses"]]
+    return {**base, "citation_input": item, "keyword_signals": hits, "keyword_score": score,
+            "pdf_page": paragraphs[base["location"]["paragraph_number"] - 1].get("pdf_page"),
+            "automatic": {**decision, "uses": uses, "classification_policy": CLASSIFICATION_POLICY}}, None
+
+def judge_papers(proposals, classifier, focus, rep, previous=None):
+    """Review all located windows only for papers with no confirmed use."""
+    from functools import partial
+
+    prior = {row["id"]: row for row in (previous or {}).get("decisions", [])}
+    pauses = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        first = partial(assess, classifier=classifier, focus=focus)
+        for row, pause in pool.map(first, [p for p in proposals if p[1] not in prior]):
+            if pause:
+                pauses.append(pause)
+            else:
+                prior[row["id"]] = row
+        if not pauses:
+            confirmed = {r["work_id"] for r in prior.values() if positive_passage(r)}
+            retry = [p for p in proposals if prior[p[1]]["work_id"] not in confirmed
+                     and "second_review" not in prior[p[1]]]
+            second = partial(first, review=True, abstract=rep.get("abstract_excerpt", ""))
+            for row, pause in pool.map(second, retry):
+                if pause:
+                    pauses.append(pause)
+                    continue
+                original = prior[row["id"]]
+                # Only validated, attributed, verbatim evidence can promote a paper.
+                promoted = positive_passage(row)
+                chosen = row if promoted else original
+                prior[row["id"]] = {**chosen, "second_review": {
+                    "initial": original["automatic"], "review": row["automatic"], "promoted": promoted}}
+    return [prior[p[1]] for p in proposals if p[1] in prior], pauses
+
+
 def discover(args, *, budget=None, rules_path=None):
     from .prominence_w10 import SURVEY_RULES
 
@@ -495,23 +546,6 @@ def discover(args, *, budget=None, rules_path=None):
         except BudgetExceeded as exc:
             return {"status": "NO_FULLTEXT", "reason": "HTTP_BUDGET_PENDING", "attempts": []}, str(exc)
 
-    def assess(proposal):
-        score, _, hits, (base, item, paragraphs) = proposal
-        try:
-            name = f"{base['anchor_key']}:{base['id']}"
-            if focus:
-                item = {**item, "调查偏好（仅选择相关证据，不改变判定标准）": focus}
-            decision = classifier.classify(item, paragraphs, run_id=name, full_paragraph=True)
-        except BudgetExceeded as exc:
-            return None, str(exc)
-        except (RuntimeError, ValueError) as exc:
-            decision = {"attribution": "UNRESOLVED", "nature": [], "reason": str(exc), "uses": []}
-        uses = [{**use, "pdf_page": paragraphs[use["paragraph_number"] - 1].get("pdf_page")}
-                for use in decision["uses"]]
-        return {**base, "citation_input": item, "keyword_signals": hits, "keyword_score": score,
-                "pdf_page": paragraphs[base["location"]["paragraph_number"] - 1].get("pdf_page"),
-                "automatic": {**decision, "uses": uses, "classification_policy": CLASSIFICATION_POLICY}}, None
-
     def inspect(key, batch, previous):
         batch_started = monotonic()
         level = batch[0]["screening_level"]
@@ -550,16 +584,10 @@ def discover(args, *, budget=None, rules_path=None):
         hints = {short_id(row["work"]["id"]): row["fragment_quote"] for row in batch}
         proposals = [proposal for pid, jobs in grouped.items()
                      for proposal in rank_paragraphs(jobs, args.paragraphs, fragment_quote=hints[pid])]
-        prior = {record["id"]: record for record in previous.get("decisions", [])}
-        pending = [proposal for proposal in proposals if proposal[1] not in prior]
         located_at = monotonic()
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            for decision, pause in pool.map(assess, pending):
-                if pause:
-                    pauses.append(pause)
-                else:
-                    prior[decision["id"]] = decision
-        return {"acquisition": acquisition, "decisions": [prior[p[1]] for p in proposals if p[1] in prior],
+        decisions, pending_pauses = judge_papers(proposals, classifier, focus, reps[key], previous)
+        pauses.extend(pending_pauses)
+        return {"acquisition": acquisition, "decisions": decisions,
                 "screening_level": level,
                 "timing_seconds": {"fulltext": fetched_at - batch_started, "locate": located_at - fetched_at,
                                    "analysis": monotonic() - located_at},
@@ -601,6 +629,8 @@ def discover(args, *, budget=None, rules_path=None):
                          "paragraphs": sum(batch["paragraphs"] for batch in batches),
                          "attributed": sum(r["automatic"]["attribution"] == "ATTRIBUTED" for r in outcomes),
                          "outcomes": dict(Counter(r["automatic"]["attribution"] for r in outcomes)),
+                         "reviewed_papers": len({r["work_id"] for r in outcomes if "second_review" in r}),
+                         "promoted_papers": len({r["work_id"] for r in outcomes if r.get("second_review", {}).get("promoted")}),
                          "positive_papers": len(positive_ids),
                          "total_positive_papers": len(positive_ids), "target_positive_papers": targets[key],
                          "fragment_screening": dict(screening_counts[key]),

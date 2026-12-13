@@ -18,7 +18,7 @@ YEAR = re.compile(r"(?<![\w.])(?:19|20)\d{2}[a-z]?(?![\w.\d])|(?<![\w.])(?:19|20
 NAME = re.compile(r"^[A-ZÀ-ÖØ-Þ][\w’'\-]+(?:[ .,'’\-]+[\w’'\-]+)?")
 DIGIT_GROUP = r"\d{1,3}(?:\s*[,;–—-]\s*\d{1,3})*"
 LETTER_HEADING = re.compile(r"[A-Z](?:\.\d+)*\.?\s+[A-Z][^.!?]{3,100}")
-LOCATE_POLICY = "appendix-layout-v1"
+LOCATE_POLICY = "appendix-layout-v2"
 
 
 @dataclass
@@ -125,7 +125,15 @@ def find_bounds(lines, *, recover_appendix=False):
     end = len(lines)
     for i in range(start + 5, len(lines)):
         line = lines[i]
-        if (len(line.text) < 110 and AFTER.fullmatch(line.text)
+        # A hanging continuation ("A dataset ...") can look like appendix A.
+        prev = lines[i - 1]
+        continuation = (not line.bold and re.match(r"^[A-Z]\.?\s", line.text)
+                        and (line.page, line.column) == (prev.page, prev.column)
+                        and (line.block == prev.block or any(
+                            line.x > earlier.x + 5 and (earlier.page, earlier.column) == (line.page, line.column)
+                            for earlier in lines[max(start + 1, i - 4):i])))
+        numbered_appendix = re.fullmatch(r"\d+\.?\s+appendix(?:\s+.*|:.*)?", line.text, re.I)
+        if (len(line.text) < 110 and not continuation and (AFTER.fullmatch(line.text) or numbered_appendix)
                 or recover_appendix and appendix_heading(lines, i)):
             end = i
             break
@@ -189,7 +197,12 @@ def parse_author_year(lines):
             same_column = (prev.page, prev.column) == key
             gap = same_column and line.y - prev.y > usual_step * 1.17
             closed = bool(re.search(r"[.)]$", prev.text)) and any(YEAR.search(p.text) for p in active)
-            if plausible and (gap or (not same_column and closed)):
+            # APA references can have constant line spacing. Returning to the
+            # left margin after an indented line signals a new author entry.
+            hanging = (same_column and prev.x > line.x + 5 and
+                       re.match(r"^[^,]{2,45},\s*[A-ZÀ-Þ]\.", line.text) and
+                       any(YEAR.search(p.text) for p in active))
+            if plausible and (gap or hanging or (not same_column and closed)):
                 entries.append(format_entry(active))
                 active = []
         if active or plausible:

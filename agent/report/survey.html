@@ -153,7 +153,7 @@
   <section id="coverage">
     <h2>筛选过滤、适用条件与覆盖</h2>
     <p>正向统计依据有原文、引文标记、参考条目和位置的分类结果。同一篇论文的多个片段保留各自编号，独立支持篇数合并计算。共同作者头衔由身份来源核验，论文中的评价以该论文为主语。</p>
-    <p>正向影响包括方法采用、方法扩展、明确肯定和资源复用。单独使用数据、代码或模型资源只计资源复用。只有已核实正向证据的论文进入逐篇结果。非正向及未核实记录保留在原始核查数据和覆盖统计中。</p>
+    <p>正向影响包括方法或评测设置采用、方法或发现扩展、明确肯定、资源复用和受启发后实际实施的方案。单独使用数据、代码或模型资源只计资源复用。只有已核实正向证据的论文进入逐篇结果。非正向及未核实记录保留在原始核查数据和覆盖统计中。</p>
     <div class="scroll"><table>
       <thead><tr><th>代表作</th>{% if survey.discovery %}<th>进入全文核查</th><th>定向全文</th><th>定向定位</th>{% endif %}</tr></thead>
       <tbody>{% for work in representatives %}<tr><td>{{ work.anchor.aliases[0] if work.anchor.aliases else work.title }}</td>{% if work.discovery %}<td>{{ work.discovery.papers_selected }}</td><td>{{ work.discovery.fulltexts }}</td><td>{{ work.discovery.located }}</td>{% endif %}</tr>{% endfor %}</tbody>
@@ -180,7 +180,7 @@
     {% if representatives[0].discovery.fragment_screening is defined %}
     <p>大模型检查索引中每篇候选的全部可用引用片段。{% if representatives[0].discovery.fragment_quote_priority %}只有片段初筛为正向的候选才进入全文下载。全文核验优先阅读正文中与初筛原句匹配的引文位置。{% else %}按该批存档规则优先查阅片段支持正向用途的论文。{% endif %}每轮最多核查三篇且不超过剩余篇数，全文确认后计入配额。<a href="../W-09/discovery/fragment-screening.jsonl">片段初筛记录</a> · <a href="../W-09/discovery/screened-queue.json">全文核查顺序</a></p>
     <ul>{% for work in representatives %}{% set counts = work.discovery.fragment_screening %}
-      <li>《{{ work.title }}》初筛通过 {{ counts.get("FRAGMENT_POSITIVE", 0) }} 篇，缺语境 {{ counts.get("NO_CONTEXT", 0) }} 篇，片段用途待核 {{ counts.get("NEEDS_MORE_CONTEXT", 0) }} 篇，已判背景或其他非正向 {{ counts.get("BACKGROUND_ONLY", 0) + counts.get("NON_POSITIVE_IN_FRAGMENTS", 0) }} 篇{% if counts.get("SCREEN_FAILED", 0) or counts.get("BUDGET_LIMIT", 0) %}，初筛失败或达到预算 {{ counts.get("SCREEN_FAILED", 0) + counts.get("BUDGET_LIMIT", 0) }} 篇{% endif %}。</li>
+      <li>《{{ work.title }}》初筛通过 {{ counts.get("FRAGMENT_POSITIVE", 0) }} 篇{% if work.discovery.reviewed_papers is defined %}，全文二次复核 {{ work.discovery.reviewed_papers }} 篇，其中新增正向 {{ work.discovery.promoted_papers }} 篇{% endif %}，缺语境 {{ counts.get("NO_CONTEXT", 0) }} 篇，片段用途待核 {{ counts.get("NEEDS_MORE_CONTEXT", 0) }} 篇，已判背景或其他非正向 {{ counts.get("BACKGROUND_ONLY", 0) + counts.get("NON_POSITIVE_IN_FRAGMENTS", 0) }} 篇{% if counts.get("SCREEN_FAILED", 0) or counts.get("BUDGET_LIMIT", 0) %}，初筛失败或达到预算 {{ counts.get("SCREEN_FAILED", 0) + counts.get("BUDGET_LIMIT", 0) }} 篇{% endif %}。</li>
     {% endfor %}</ul>
     {% else %}
     <p>定向检索的关键词用于排序，未命中时仍可在限额内送审。</p>
