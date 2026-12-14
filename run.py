@@ -78,6 +78,8 @@ def pipeline(args):
     from agent.representative_notes import build as notes
     from agent.report.survey import build
 
+    if not args.config.is_file():
+        raise ValueError("未找到本地配置。请先运行 python run.py wizard 或用 --config 指定已有文件。")
     config = read_config(args.config)
     output = args.output.resolve()
     runs = ROOT / "runs"

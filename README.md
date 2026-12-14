@@ -50,13 +50,14 @@ python -X utf8 run.py web
 
 ## 使用 JSON 配置
 
-[示例配置](survey-kaiyu-3papers.json) 自动选择 2020–2026 年的 3 篇代表作，每篇目标为 5 篇全文确认的正向论文。示例的引用日期固定为 2022-01-01 至 2026-12-11，向导则默认截至运行当天。后续论文还须晚于对应代表作。
+配置由向导或网页保存在本地。首次使用时，向导默认选择 1 篇代表作，目标为 1 篇正向论文，引用截止日期为当天。后续论文须晚于对应代表作。
 
-只想查看选篇和引用索引时先运行 `select`。确认结果后，在相同目录执行 `all` 继续余下阶段。也可直接执行第二条命令。
+运行 `wizard` 后可先保存而不启动。将下方任务编号替换成向导显示的编号，先执行 `select` 查看选篇与索引，再用 `resume` 继续其余阶段。
 
 ~~~powershell
-python -X utf8 run.py select --config survey-kaiyu-3papers.json --output runs-directed
-python -X utf8 run.py all --config survey-kaiyu-3papers.json --output runs-directed
+$id = "替换为任务编号"
+python -X utf8 run.py select --config "investigations/$id/config.json" --output "investigations/$id/output"
+python -X utf8 run.py resume $id
 ~~~
 
 | 配置项 | 调整方式 |
@@ -66,7 +67,7 @@ python -X utf8 run.py all --config survey-kaiyu-3papers.json --output runs-direc
 | `representative_rules.sort_by` | 默认 `leadership` 将第一、通讯、末位作者同层优先，也可用 `citations` 按被引数排序 |
 | `sources` | 设置引用索引和 PDF 路线。需保留 Semantic Scholar 索引或在线语境获取 |
 | `positive_discovery` | `target_per_work` 设置每篇配额，`target_overrides` 按作品 ID 覆盖。每批最多核查 3 篇，最后差 1 篇时逐篇核查 |
-| `budget` | 示例上限为 340 次 HTTP、580 次模型调用、250 万 Token 和 3 美元预估费用。实际费用以服务商账单为准 |
+| `budget` | 可限制 HTTP 请求、模型调用、Token 和预估费用。实际费用以服务商账单为准 |
 
 可在配置顶层增加 `focus`。关注词按标题和摘要摘录匹配，建议使用英文论文中的常见写法。偏好影响选篇、同档核查顺序和报告写作，所有入选论文仍须满足相同的原文证据要求。
 

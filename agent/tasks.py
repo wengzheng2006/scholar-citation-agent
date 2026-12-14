@@ -42,7 +42,20 @@ def load(path):
 
 
 def template():
-    config = load(ROOT / "survey-kaiyu-3papers.json")
+    from .survey import discovery_settings
+    from .survey_sources import source_settings
+
+    local = ROOT / "survey-kaiyu-3papers.json"
+    year = date.today().year
+    config = load(local) if local.is_file() else {
+        "teacher": {"name": "俞凯", "openalex_id": "A5043098653"},
+        "scope": {"representative_years": [year - 6, year], "representative_count": 1,
+                  "citing_from": f"{year - 6}-01-01"},
+        "sources": source_settings(),
+        "positive_discovery": discovery_settings({"live_contexts": True, "target_per_work": 1}),
+        "budget": {"max_http_requests": 150, "max_model_calls": 200,
+                   "max_model_tokens": 500000, "max_model_estimated_usd": 1},
+    }
     config["scope"]["citing_to"] = date.today().isoformat()
     config["representative_rules"] = {"sort_by": "leadership"}
     config["positive_discovery"]["per_work"] = 3
