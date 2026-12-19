@@ -3,7 +3,7 @@ import {ArrowLeft,BookOpen,Check,ChevronRight,Play,RotateCcw,Search,X} from 'luc
 
 type Work={
  id:string,title:string,date:string,citations:number|null,estimate:number|null,
- versions:string[],named:boolean,hits:string[],open:boolean,outside:boolean
+ versions:string[],named:boolean,hits:string[],open:boolean
 }
 export type Preview={items:Work[],selection:string[],warnings:string[],manual:boolean,requests:number}
 
@@ -24,10 +24,9 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  const matches=pool.filter(w=>words.every(q=>[w.title,...w.versions].join(' ').toLowerCase().includes(q)))
  const toggle=(id:string)=>choose(prev=>prev.includes(id)?prev.filter(k=>k!==id):[...prev,id])
  const risk=(w:Work)=>{
-   if(w.outside)return '不在引用时间范围内'
    const n=w.estimate??(w.versions.length===1?w.citations:null)
    if(n===null)return ''
-   if(n===0)return '未发现引用记录'
+   if(n===0)return w.estimate===0?'OpenAlex 区间内 0 条':'OpenAlex 总被引记录为 0'
    if(n<goal)return '少于每篇目标'
    return n<10?'引用储备较少':''
  }

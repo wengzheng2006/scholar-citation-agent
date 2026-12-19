@@ -1,7 +1,6 @@
 """Rank works by subject only, then check whether the requested survey is feasible."""
 import re
 from collections import Counter
-from datetime import date, timedelta
 
 from .investigation_intent import contains, interpret, normalize
 from .topic_relevance import rank_representatives
@@ -12,11 +11,9 @@ def work_id(work):
 
 
 def citation_filter(work, scope):
-    # The citation pipeline already excludes same-day records.
-    first = (date.fromisoformat(work["publication_date"]) + timedelta(days=1)).isoformat()
-    start = max(first, scope.get("citing_from", first))
+    start = f",from_publication_date:{scope['citing_from']}" if scope.get("citing_from") else ""
     ids = "|".join(wid.rsplit("/", 1)[-1] for wid in work["version_work_ids"])
-    return f"cites:{ids},from_publication_date:{start},to_publication_date:{scope['citing_to']}"
+    return f"cites:{ids}{start},to_publication_date:{scope['citing_to']}"
 
 
 def rank(works, focus, analysis, excerpt):
@@ -72,15 +69,14 @@ def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True)
         goal = discovery.get("target_overrides", {}).get(key, discovery.get("target_per_work", 1))
         if not asked and targeted and not (work["named"] or work.get("topic_score")):
             continue
-        outside = work["publication_date"] >= scope.get("citing_to", "9999-12-31")
         # Never infer a merged work's total from just its published version.
         total = work.get("cited_by_count") if len(work["version_work_ids"]) == 1 else None
         low = openalex_only and total is not None and total < goal
-        if not asked and (outside or low):
+        if not asked and low:
             if work["named"]:
                 warnings.append(f"《{work['display_name']}》在当前范围内可能无法满足 {goal} 篇目标，可手动选择。")
             continue
-        if probe and not outside:
+        if probe:
             if checked >= count + 8:
                 warnings.append("已达到本次候选预查上限，可调整年份、目标或手动选篇。")
                 break

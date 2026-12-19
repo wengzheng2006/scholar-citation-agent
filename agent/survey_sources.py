@@ -47,27 +47,51 @@ def s2_identifiers(anchor):
     return [*(f"DOI:{doi}" for doi in anchor["dois"]), *(f"ARXIV:{arxiv}" for arxiv in anchor["arxiv"])]
 
 
+def valid_page(page, offset):
+    if not isinstance(page, dict) or page.get("offset", offset) != offset:
+        return False
+    data, following = page.get("data"), page.get("next")
+    return (isinstance(data, list) and all(isinstance(item, dict) for item in data)
+            and (following is None or (type(following) is int and following > offset and bool(data))))
+
+
 def s2_citing_pool(client, directory, key, anchor, *, partial=False, include_abstract=False):
     from .survey import snapshot
 
     headers = s2_headers()
     edges, seen, attempts = {}, set(), []
+    aliases, attempted = set(), set()
+    limited = False
+    skipped = 0
     expected = {norm_title(name) for name in (anchor["title"], *anchor["alternative_titles"])}
     for i, identifier in enumerate(s2_identifiers(anchor), 1):
         record = {"identifier": identifier, "pages": []}
         attempts.append(record)
+        if identifier.casefold() in aliases:
+            record["status"] = "SAME_WORK"
+            continue
+        metadata = directory / f"{key}-{i}-metadata.json"
         try:
-            meta = snapshot(client, directory / f"{key}-{i}-metadata.json",
-                            S2 + quote(identifier, safe=":./") + "?fields=title,externalIds", headers=headers)
+            if limited and not metadata.is_file():
+                record.update(status="FAILED", reason="RATE_LIMITED", http=429)
+                continue
+            meta = snapshot(client, metadata,
+                            S2 + quote(identifier, safe=":./") + "?fields=title,externalIds", headers=headers,
+                            validate=lambda m: isinstance(m, dict) and isinstance(m.get("title"), str)
+                            and isinstance(m.get("externalIds") or {}, dict)
+                            and bool(re.fullmatch(r"[0-9a-f]{40}", str(m.get("paperId")), re.I)))
             pid = meta["paperId"]
             ids = meta.get("externalIds") or {}
             matches = {f"DOI:{doi_value(ids.get('DOI'))}".casefold(), f"ARXIV:{ids.get('ArXiv')}".casefold()}
             if identifier.casefold() not in matches and norm_title(meta["title"]) not in expected:
                 record["status"] = "WORK_MISMATCH"
                 continue
-            if pid in seen:
+            aliases.update(matches)
+            if pid in attempted:
                 record["status"] = "SAME_WORK"
                 continue
+            attempted.add(pid)
+            record["paper_id"] = pid
             offset = 0
             while offset is not None:
                 fields = "contexts,citingPaper.title,citingPaper.year,citingPaper.publicationDate,citingPaper.externalIds,citingPaper.openAccessPdf,citingPaper.authors"
@@ -75,39 +99,52 @@ def s2_citing_pool(client, directory, key, anchor, *, partial=False, include_abs
                     fields += ",citingPaper.abstract"
                 query = urlencode({"offset": offset, "limit": 100, "fields": fields})
                 page_name = f"{key}-{i}-citations-{offset}.json"
-                page = snapshot(client, directory / page_name, f"{S2}{pid}/citations?{query}", headers=headers)
+                record["next_offset"] = offset
+                path = directory / page_name
+                if limited and not path.is_file():
+                    record.update(status="FAILED", reason="RATE_LIMITED", http=429)
+                    break
+                page = snapshot(client, path, f"{S2}{pid}/citations?{query}", headers=headers,
+                                validate=lambda data: valid_page(data, offset))
                 record["pages"].append(page_name)
                 for item in page["data"]:
                     paper = item.get("citingPaper") or {}
-                    if not re.fullmatch(r"[0-9a-f]{40}", paper.get("paperId") or "", re.I) or not paper.get("title"):
+                    if (not isinstance(paper, dict) or not re.fullmatch(r"[0-9a-f]{40}", str(paper.get("paperId")), re.I)
+                            or not isinstance(paper.get("title"), str) or not paper["title"].strip()):
+                        skipped += 1
                         continue
                     edge = edges.setdefault(paper["paperId"], {"anchor": key, "citing": paper, "contexts": []})
                     for context in item.get("contexts") or []:
                         if isinstance(context, str) and context not in edge["contexts"]:
                             edge["contexts"].append(context)
-                following = page.get("next")
-                if following is not None and (type(following) is not int or following <= offset):
-                    raise ValueError("Semantic Scholar 返回无效的引用分页。")
-                offset = following
+                offset = page.get("next")
+            if offset is not None:
+                continue
+            record.pop("next_offset", None)
             seen.add(pid)
             record["status"] = "COMPLETE"
         except FetchError as exc:
             record.update(status="FAILED", reason=exc.reason, http=exc.status)
             if exc.status == 429:
-                break
+                limited = True
         except BudgetExceeded as exc:
             if not partial:
                 raise
             record.update(status="FAILED", reason=str(exc))
             break
+    for attempt in attempts:
+        if (attempt["status"] == "FAILED" and "paper_id" not in attempt
+                and attempt["identifier"].casefold() in aliases):
+            attempt["status"] = "SAME_WORK"
     if seen:
         status = "PARTIAL" if any(a["status"] in ("FAILED", "WORK_MISMATCH") for a in attempts) else "COMPLETE"
     else:
         status = "PARTIAL" if any(a["pages"] for a in attempts) else "FAILED"
-    return list(edges.values()), {"status": status, "attempts": attempts, "retrieved": len(edges)}
+    return list(edges.values()), {"status": status, "attempts": attempts, "retrieved": len(edges),
+                                  "unusable_records": skipped}
 
 
-def normalize_s2(edges, oa_rows, earliest, latest, cutoff):
+def normalize_s2(edges, oa_rows, earliest, latest):
     dates = {doi_value(row.get("doi")): row["publication_date"] for row in oa_rows
              if row.get("doi") and row.get("publication_date")}
     normalized, scoped_edges = [], []
@@ -126,7 +163,7 @@ def normalize_s2(edges, oa_rows, earliest, latest, cutoff):
         if not published:
             missing_date += 1
             continue
-        if not earliest <= published <= latest or published <= cutoff:
+        if not earliest <= published <= latest:
             continue
         title = paper["title"]
         pdf = (paper.get("openAccessPdf") or {}).get("url")

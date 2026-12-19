@@ -134,14 +134,31 @@ def validate_config(config):
     return config
 
 
-def snapshot(client, path, url, *, headers=None):
-    if not path.is_file():
-        raw = client.get(url, headers=headers).body
-        data = json.loads(raw)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(raw)
-        return data
-    return json.loads(path.read_bytes())
+def snapshot(client, path, url, *, headers=None, validate=None):
+    if path.is_file():
+        try:
+            data = json.loads(path.read_bytes())
+            if not validate or validate(data):
+                return data
+        except ValueError:
+            pass
+    response = client.get(url, headers=headers)
+    for attempt in range(2):
+        try:
+            data = json.loads(response.body)
+            if not validate or validate(data):
+                break
+        except ValueError:
+            pass
+        if attempt or not response.from_cache:
+            from .fetch import FetchError
+            raise FetchError(url, "INVALID_RESPONSE")
+        response = client.get(url, headers=headers, cache=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_suffix(".tmp")
+    pending.write_bytes(response.body)
+    pending.replace(path)
+    return data
 
 
 class OpenAlex:
@@ -378,7 +395,7 @@ def select_survey(config, output, *, budget=None, partial=False):
     citation_fields = FIELDS + (",abstract_inverted_index" if include_abstract else "")
     focus = config.get("focus", {})
     pools, anchors, coverage = {}, [], {}
-    s2_edges = []
+    s2_edges, unscoped = [], []
     requested = sources["citation_indexes"]
     indexed = {}
 
@@ -392,29 +409,35 @@ def select_survey(config, output, *, budget=None, partial=False):
     def probe(work):
         rows, provider = citations(work)
         if provider["status"] == "COMPLETE":
-            return len(ranked_candidates(rows, work["publication_date"], set())[0])
+            return len(ranked_candidates(rows, "", set())[0])
         return None
 
-    auto_probe = requested == ["openalex"] and not scope.get("representative_ids")
+    # A partial index retry must not silently replace an already chosen work.
+    previous = output / "selection.json"
+    pinned = None
+    if previous.is_file() and not scope.get("representative_ids"):
+        prior = json.loads(previous.read_bytes())
+        pinned = [rep["key"] for rep in prior["representatives"]]
+    auto_probe = requested == ["openalex"] and not scope.get("representative_ids") and not pinned
     warnings = []
-    works = representatives(index, teacher, scope, focus=focus, analysis=analysis, warnings=warnings,
+    pick_scope = dict(scope, representative_ids=pinned, representative_count=len(pinned)) if pinned else scope
+    works = representatives(index, teacher, pick_scope, focus=focus, analysis=analysis, warnings=warnings,
                             discovery=config.get("positive_discovery"), probe=probe if auto_probe else None,
                             openalex_only=requested == ["openalex"])
+    if pinned:
+        warnings = prior.get("selection_warnings", [])
     if not works:
         raise ValueError(" ".join(warnings))
     for warning in warnings:
         print(warning, flush=True)
     for work in works:
         key = work["id"].rsplit("/", 1)[-1]
-        cutoff = work["publication_date"]
-        earliest = max(cutoff, scope.get("citing_from", cutoff))
+        earliest = scope.get("citing_from", "0001-01-01")
         latest = scope["citing_to"]
         anchor = anchor_for(work)
         oa_rows, edges, providers = [], [], {}
         for provider in requested:
-            if earliest > latest or latest <= cutoff:
-                providers[provider] = {"status": "OUTSIDE_SCOPE", "retrieved": 0}
-            elif provider == "openalex":
+            if provider == "openalex":
                 oa_rows, providers[provider] = citations(work)
             else:
                 edges, providers[provider] = s2_citing_pool(
@@ -423,14 +446,16 @@ def select_survey(config, output, *, budget=None, partial=False):
         bounded = [{**row, "index_sources": ["openalex"]} for row in oa_rows
                    if earliest <= (row.get("publication_date") or "") <= latest]
         if "semantic_scholar" in requested:
-            s2_rows, scoped_edges, missing_dates = normalize_s2(edges, oa_rows, earliest, latest, cutoff)
+            s2_rows, scoped_edges, missing_dates = normalize_s2(edges, oa_rows, earliest, latest)
             providers["semantic_scholar"].update(eligible=len(s2_rows), missing_publication_date=missing_dates)
             bounded.extend(s2_rows)
             s2_edges.extend(scoped_edges)
-        pools[key], _ = ranked_candidates(bounded, cutoff, set())
+            scoped_ids = {e["citing"]["paperId"] for e in scoped_edges}
+            unscoped.extend(e for e in edges if e["citing"]["paperId"] not in scoped_ids)
+        pools[key], _ = ranked_candidates(bounded, "", set())
         coverage[key] = {"providers": providers, "eligible_after_deduplication": len(pools[key])}
         anchors.append({**{k: work[k] for k in ("topic_score", "topic_hits", "named", "in_scope") if k in work},
-                        "key": key, "publication_date": cutoff, "openalex_id": work["id"],
+                        "key": key, "publication_date": work["publication_date"], "openalex_id": work["id"],
                         "role": ("其他署名", "末位作者", "第一作者", "通讯作者")[work["teacher_role"]],
                         "indexed_citations": work["cited_by_count"], "anchor": anchor, "abstract_excerpt": abstract_excerpt(work),
                         "citation_snapshots": providers.get("openalex", {}).get("snapshots", [])})
@@ -438,9 +463,7 @@ def select_survey(config, output, *, budget=None, partial=False):
     write_json(output / "source-coverage.json", coverage)
     if "semantic_scholar" in requested:
         write_jsonl(output / "s2-citing-pool.jsonl", s2_edges)
-    if not partial and not any(pools.values()) and any(all(p["status"] == "FAILED" for p in group["providers"].values())
-                                            for group in coverage.values()):
-        raise ValueError("已选择的引用索引未提供可用结果，请检查 source-coverage.json 后用同一目录重试。")
+        write_jsonl(output / "s2-context-only.jsonl", unscoped)
     selection = {"teacher": teacher, "scope": scope, "representatives": anchors, "sources": sources,
                  "mode": "directed", "focus": config.get("focus", {}), "keyword_analysis": analysis}
     if not scope.get("representative_ids"):

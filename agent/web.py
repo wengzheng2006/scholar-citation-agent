@@ -120,12 +120,11 @@ def preview_works(values: dict[str, str]):
 
     items = []
     for w in works:
-        outside = w["publication_date"] >= scope["citing_to"]
         items.append({"id": work_id(w), "title": w["display_name"], "date": w["publication_date"],
                       "versions": [v.rsplit("/", 1)[-1] for v in w["version_work_ids"]],
-                      "citations": w.get("cited_by_count"), "estimate": 0 if outside else w.get("in_scope"),
+                      "citations": w.get("cited_by_count"), "estimate": w.get("in_scope"),
                       "hits": [h["concept"] for h in w.get("topic_hits", [])],
-                      "named": w["named"], "open": w["oa_hint"], "outside": outside})
+                      "named": w["named"], "open": w["oa_hint"]})
     return {"items": items, "selection": [work_id(w) for w in picks], "warnings": warnings,
             "manual": bool(scope.get("representative_ids")), "requests": budget.usage["http_requests"]}
 

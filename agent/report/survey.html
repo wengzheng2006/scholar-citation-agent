@@ -108,6 +108,7 @@
         </li>
       {% endfor %}
       </ol>
+      {% elif work.discovery and work.discovery.citation_status in ["FAILED", "PARTIAL", "UNKNOWN", "EMPTY", "FILTERED"] %}<p>{{ work.discovery.citation_message }}</p>
       {% else %}<p>本次未取得符合条件的正向引用证据，无法据此判断该作没有影响。</p>{% endif %}
     </section>
     {% endfor %}
@@ -115,19 +116,22 @@
 
   <section id="coverage">
     <h2>筛选过滤、适用条件与覆盖统计</h2>
-    <p><strong>筛选过滤</strong>　{% if survey.sources %}使用 {{ survey.sources.citation_indexes|join("、") }} 引用索引。{% endif %}后续论文须晚于原作，{% if survey.scope.citing_from %}检索区间为 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }}{% else %}检索截至 {{ survey.scope.citing_to }}{% endif %}。先筛查引用片段，再核对全文中的引文、位置与参考条目。仅背景提及、基线比较、归属不明或无法核实的记录不计入正向结果。{% if representatives and representatives[0].discovery %}按{{ representatives[0].discovery.priority_labels|default(["作者声望"])|join(" → ") }}优先核查，入选时按最终核验等级排序，按论文合并重复证据。{% endif %}</p>
+    <p><strong>筛选过滤</strong>　{% if survey.sources %}使用 {{ survey.sources.citation_indexes|join("、") }} 引用索引。{% endif %}{% if survey.scope.citing_from %}检索区间为 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }}{% else %}检索截至 {{ survey.scope.citing_to }}{% endif %}。先筛查引用片段，再核对全文中的引文、位置与参考条目。仅背景提及、基线比较、归属不明或无法核实的记录不计入正向结果。{% if representatives and representatives[0].discovery %}按{{ representatives[0].discovery.priority_labels|default(["作者声望"])|join(" → ") }}优先核查，入选时按最终核验等级排序，按论文合并重复证据。{% endif %}</p>
     <p><strong>适用条件</strong>　评价归于署名论文，不能据此推断某位作者的个人观点。仅复用资源不等于采用原方法。定向检索受配额、预算和可用正文限制，结果不用于估计总体比例。</p>
     {% if survey.discovery %}
-    {% set stops = {"QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到补查上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"语境来源不可用"} %}
+    {% set stops = {"QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到补查上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"引用来源中断","CITATIONS_EMPTY":"区间内未查到引用","CITATIONS_FAILED":"来源获取失败","CITATIONS_PARTIAL":"来源不完整","CITATIONS_FILTERED":"筛选后无候选","CITATIONS_UNKNOWN":"引用数量未知"} %}
     <div class="scroll"><table>
       <thead><tr><th>代表作</th><th>候选</th><th>初筛正向</th><th>送核</th><th>取得全文</th><th>定位</th><th>确认正向</th><th>入选 / 目标</th><th>缺口</th><th>停止原因</th></tr></thead>
       <tbody>{% for work in representatives %}
         {% set d = work.discovery %}{% set quota = survey.get("positive_selection", {}).get(work.key, {}) %}
-        <tr><td>{{ label(work) }}</td><td>{{ d.pool_size|default("—") }}</td><td>{{ d.fragment_screening.get("FRAGMENT_POSITIVE", 0) if d.fragment_screening is defined else "—" }}</td>
+        <tr><td>{{ label(work) }}</td><td>{{ "—" if not d.pool_size and d.citation_status in ["UNKNOWN", "FAILED", "PARTIAL"] else d.pool_size|default("—") }}</td><td>{{ d.fragment_screening.get("FRAGMENT_POSITIVE", 0) if d.fragment_screening is defined else "—" }}</td>
         <td>{{ d.papers_selected }}</td><td>{{ d.fulltexts }}</td><td>{{ d.located }}</td><td>{{ d.positive_papers }}</td>
         <td>{{ work.articles|length }} / {{ quota.target|default("—") }}</td><td>{{ quota.shortfall|default("—") }}</td><td>{{ stops.get(d.stop_reason, d.stop_reason|default("—")) }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
+    {% for work in representatives if work.discovery.citation_message is defined %}
+      <p class="small"><strong>{{ label(work) }} · 引用来源</strong>　{{ work.discovery.citation_message }}</p>
+    {% endfor %}
     {% for work in representatives if work.discovery.supplement is defined %}
       {% set extra = work.discovery.supplement %}
       {% if extra.checked %}

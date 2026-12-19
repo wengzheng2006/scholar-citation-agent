@@ -134,7 +134,11 @@ def pipeline(args):
             del done[1:]
         if retry_context:
             archive_context_attempt(output)
-            del done[1:]
+            prior = read_json(stats)
+            if any(prior[key].get("retry_index") for key in retry_context):
+                done.clear()
+            else:
+                del done[1:]
         if output.name == "output" and output.parent.parent == ROOT / "investigations":
             (output.parent / "pause").unlink(missing_ok=True)
         if args.stage == "all" and done == list(STAGES):

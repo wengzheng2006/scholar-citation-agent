@@ -15,7 +15,7 @@ from .batch_w07 import write_jsonl
 from .batch_w09 import locate_citations, model_inputs
 from .batch_w10 import ALIASES
 from .call_budget import BudgetExceeded, CallBudget
-from .context_retry import NO_CONTEXT_FULLTEXT, missing_context_works, source_interrupted
+from .context_retry import NO_CONTEXT_FULLTEXT, citation_status, missing_context_works, source_interrupted
 from .review_priority import LABELS, effective_priority, sort_reviews
 from .topic_relevance import anchor_names, pool_topics
 from .fetch import FetchClient
@@ -321,15 +321,14 @@ def rank_paragraphs(jobs, limit, *, fragment_quote=""):
 
 
 def paper_pool(survey_work, selection, rep, edges=()):
-    cutoff = rep["publication_date"]
     scope = selection["scope"]
-    earliest, latest = max(cutoff, scope.get("citing_from", cutoff)), scope["citing_to"]
+    earliest, latest = scope.get("citing_from", "0001-01-01"), scope["citing_to"]
     rows = [{**work, "index_sources": ["openalex"]} for name in rep["citation_snapshots"]
             for work in read_json(survey_work / "index" / name)["results"]
             if earliest <= (work.get("publication_date") or "") <= latest]
-    semantic_rows, _, _ = normalize_s2(list(edges), rows, earliest, latest, cutoff)
+    semantic_rows, _, _ = normalize_s2(list(edges), rows, earliest, latest)
     rows.extend(semantic_rows)
-    candidates, _ = ranked_candidates(list({row["id"]: row for row in rows}.values()), cutoff, set())
+    candidates, _ = ranked_candidates(list({row["id"]: row for row in rows}.values()), "", set())
     if selection.get("focus", {}).get("research_directions"):
         from .survey import abstract_excerpt
 
@@ -582,6 +581,10 @@ def discover(args, *, budget=None, rules_path=None):
     offline_edges = [edge for path in args.contexts for edge in read_jsonl(path)]
     existing = survey_work / "s2-citing-pool.jsonl"
     configured_edges = read_jsonl(existing) if existing.is_file() else []
+    index_path = survey_work / "source-coverage.json"
+    indexes = read_json(index_path) if index_path.is_file() else {}
+    extra_path = survey_work / "s2-context-only.jsonl"
+    context_only = read_jsonl(extra_path) if args.live_contexts and extra_path.is_file() else []
     ranked = {}
     online_authors = []
     expected = dict(item.split("=", 1) for item in args.expect)
@@ -591,6 +594,8 @@ def discover(args, *, budget=None, rules_path=None):
     rules_path = rules_path or SURVEY_RULES
     ranking_identity = {"policy": DISCOVERY_POLICY, "roster_sha256": roster_digest(rules_path),
                         "selection_sha256": hashlib.sha256((survey_work / "selection.json").read_bytes()).hexdigest()}
+    if index_path.is_file():
+        ranking_identity["index_sha256"] = hashlib.sha256(index_path.read_bytes()).hexdigest()
     rank_state = output / "ranking-state.json"
     contexts_path = output / "context-sources.json"
     context_status = read_json(contexts_path) if contexts_path.is_file() else {}
@@ -605,7 +610,12 @@ def discover(args, *, budget=None, rules_path=None):
         for key, rep in reps.items():
             survey_edges = [edge for edge in configured_edges if edge["anchor"] == key]
             online_edges = []
-            if args.live_contexts:
+            indexed_s2 = indexes.get(key, {}).get("providers", {}).get("semantic_scholar")
+            if indexed_s2 is not None:
+                # Selection already paged this work. Reuse its frozen edges even if the API is down.
+                context_status[key] = indexed_s2
+                online_edges = [edge for edge in context_only if edge["anchor"] == key]
+            elif args.live_contexts:
                 # A budget pause must leave this ranking uncommitted. On resume
                 # the pool reader reuses every saved page and requests the missing pages.
                 try:
@@ -829,6 +839,21 @@ def discover(args, *, budget=None, rules_path=None):
                 "positive": len(positive_ids)}
             if stops[key] == "CANDIDATES_EXHAUSTED":
                 coverage[key]["stop_reason"] = "FULLTEXT_PROBE_LIMIT"
+        providers = dict(indexes.get(key, {}).get("providers", {}))
+        retry_index = any(source_interrupted(p) for p in providers.values())
+        if key in context_status:
+            providers["semantic_scholar"] = context_status[key]
+            if "semantic_scholar" not in indexes.get(key, {}).get("providers", {}) and not pool_sizes[key]:
+                scope = selection.get("scope", {})
+                eligible, _, missing = normalize_s2(
+                    [e for e in online_authors if e["anchor"] == key], [],
+                    scope.get("citing_from", "0001-01-01"), scope.get("citing_to", "9999-12-31"))
+                providers["semantic_scholar"] = dict(context_status[key], eligible=len(eligible),
+                                                     missing_publication_date=missing)
+        status, message = citation_status(providers, pool_sizes[key])
+        coverage[key].update(citation_status=status, citation_message=message, retry_index=retry_index)
+        if not pool_sizes[key] and stops[key] == "CANDIDATES_EXHAUSTED":
+            coverage[key]["stop_reason"] = "CITATIONS_" + status
     for key in missing_context_works(coverage, context_status):
         coverage[key]["stop_reason"] = "CONTEXT_SOURCE_UNAVAILABLE"
     candidates = [{k: v for k, v in row.items() if k != "fulltext"} for row in acquisition]
@@ -849,7 +874,7 @@ def discover(args, *, budget=None, rules_path=None):
                                        "download_and_review_seconds": round(monotonic() - screened_at, 3),
                                        "discovery_seconds": round(monotonic() - started, 3)})
     for key, row in coverage.items():
-        print(f"{key} · 候选 {row['pool_size']} · 取得全文 {row['fulltexts']} · 正向 {row['positive_papers']}/{row['target_positive_papers']} · {row['stop_reason']}", flush=True)
+        print(f"{key} · {row['citation_message']} · 取得全文 {row['fulltexts']} · 正向 {row['positive_papers']}/{row['target_positive_papers']} · {row['stop_reason']}", flush=True)
     if missing := {pid: label for pid, label in expected.items() if not any(
             pid == row["work_id"] and label in row["automatic"]["nature"] for row in positive)}:
         raise ValueError(f"正向引用回归未通过：{missing}")

@@ -89,7 +89,7 @@ def survey_observations(work):
     selection = read_json(work / "selection.json")
     scope = selection["scope"]
     for anchor in selection["representatives"]:
-        key, cutoff = anchor["key"], anchor["publication_date"]
+        key = anchor["key"]
         snapshots = anchor.get("citation_snapshots")
         if snapshots is None:
             snapshots = sorted(p.name for p in (work / "index").glob(f"{key}-cursor-*.json"))
@@ -99,7 +99,7 @@ def survey_observations(work):
         for name in snapshots:
             for row in read_json(work / "index" / name)["results"]:
                 date = row.get("publication_date") or ""
-                if (row["id"] in seen or date <= cutoff or not scope.get("citing_from", "") <= date <= scope["citing_to"]
+                if (row["id"] in seen or not date or not scope.get("citing_from", "") <= date <= scope["citing_to"]
                         or row.get("type") not in PAPER_TYPES or not row.get("display_name")
                         or re.match(r"^(?:proceedings of|front matter)\b", row["display_name"], re.I)):
                     continue
