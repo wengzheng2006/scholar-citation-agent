@@ -87,6 +87,32 @@ def rank_representatives(works, analysis, excerpt):
     return stats
 
 
+def anchor_names(anchor):
+    """Use known names and complete titles, never guessed title fragments."""
+    return [v for v in (*anchor.get("aliases", []), anchor.get("title"),
+                        *anchor.get("alternative_titles", [])) if v and v.strip()]
+
+
+def linked_mentions(record):
+    """Use only paper-local, intact references as indirect method cues."""
+    hints = record.get("reference_hints") or {}
+    damage = hints.get("damage", {})
+    fragments = record.get("fragments", {})
+    markers = hints.get("markers", {})
+    # The fragment linker only emits author-year markers for the target author
+    # and year. Distinct year suffixes need an explicit name to disambiguate.
+    years = [key for key in markers if not key.startswith("[")]
+    linked = set()
+    for marker, link in markers.items():
+        if link.get("other_names") or link.get("ambiguous_year"):
+            continue
+        named = any(ref in fragments and ref not in damage for ref in link.get("named_in", ()))
+        if not named and (marker.startswith("[") or len(years) != 1):
+            continue
+        linked.update(ref for ref in link.get("mentions", ()) if ref not in damage)
+    return linked
+
+
 def goal_hints(goal, record, aliases):
     kind = goal["kind"]
     label = (record.get("evidence") or {}).get("label")
@@ -95,8 +121,9 @@ def goal_hints(goal, record, aliases):
     if kind not in {"METHOD_BORROWING", "METHOD_EXTENSION"}:
         return 1, []
     refs = []
+    linked = linked_mentions(record)
     for ref, text in positive_fragments(record).items():
-        if (any(contains(text, a) for a in aliases if a)
+        if ((ref in linked or any(contains(text, a) for a in aliases if a))
                 and ACTION.search(text) and OBJECT.search(text) and not EXCLUDE.search(text)):
             refs.append(ref)
     return (2 if refs else 0), refs

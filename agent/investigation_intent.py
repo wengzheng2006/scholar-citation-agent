@@ -2,6 +2,7 @@
 import json
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -118,24 +119,55 @@ def save_json(path, value):
     temp.replace(path)
 
 
+def valid_analysis(saved, item, fingerprint):
+    """Check the merged concept groups before reusing a frozen task result."""
+    if (not isinstance(saved, dict) or saved.get("input_sha256") != fingerprint
+            or saved.get("policy") != POLICY or saved.get("source") not in ("model", "rules")
+            or type(saved.get("fallback")) is not bool or not isinstance(saved.get("groups"), list)):
+        return False
+    goal = saved.get("goal")
+    if (not isinstance(goal, dict) or goal.get("id") != "G1" or goal.get("question") != item["question"]
+            or goal.get("kind") not in tuple(GOALS) or goal.get("label") != GOALS[goal["kind"]]):
+        return False
+    originals = []
+    seen = set()
+    for group in saved["groups"]:
+        if (not isinstance(group, dict) or group.get("category") not in ("CORE", "GENERAL")
+                or not isinstance(group.get("reason"), str) or not 0 < len(group["reason"].strip()) <= 100):
+            return False
+        for field in ("terms", "originals"):
+            words = group.get(field)
+            if not isinstance(words, list) or not words or any(not isinstance(w, str) or not normalize(w) for w in words):
+                return False
+        terms = {normalize(w) for w in group["terms"]}
+        if seen.intersection(terms) or not all(normalize(w) in terms for w in group["originals"]):
+            return False
+        seen.update(terms)
+        originals.extend(group["originals"])
+    return Counter(originals) == Counter(item["keywords"])
+
+
 def prepare(output, focus, budget):
     output.mkdir(parents=True, exist_ok=True)
     path = output / "keyword-analysis.json"
     item = {"question": focus.get("question", "").strip(), "keywords": focus.get("research_directions", []),
             "citation_types": focus.get("citation_types", [])}
     fingerprint = digest(dump([POLICY, MODEL, PROMPT.read_text(encoding="utf8"), item]))
+    fallback = False
     if path.exists():
         try:
             saved = json.loads(path.read_bytes())
         except (json.JSONDecodeError, UnicodeDecodeError):
             saved = {}
-        if (isinstance(saved, dict) and saved.get("input_sha256") == fingerprint
-                and isinstance(saved.get("goal"), dict) and isinstance(saved.get("groups"), list)):
+        if valid_analysis(saved, item, fingerprint):
             save_json(output / "investigation-goals.json", [saved["goal"]])
             return saved
+        # A previous rules fallback has no successful raw response to recover.
+        # Rebuild it locally rather than repeating the failed model call.
+        fallback = (isinstance(saved, dict) and saved.get("input_sha256") == fingerprint
+                    and saved.get("source") == "rules" and saved.get("fallback") is True)
     result = None
-    fallback = False
-    if item["keywords"] or item["question"]:
+    if not fallback and (item["keywords"] or item["question"]):
         classifier = CitationClassifier(output / "api-ledger.jsonl", cache=output / "intent-cache",
                                         prompt_path=PROMPT, input_validator=lambda _: None, decoder=decode,
                                         max_tokens=2048, max_attempts=1, budget=budget)

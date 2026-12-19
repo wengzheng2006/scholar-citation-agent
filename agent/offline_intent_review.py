@@ -8,7 +8,8 @@ from .investigation_intent import interpret
 from .positive_discovery import LEVEL_PRIORITY
 from .review_priority import DEFAULT_PRIORITY, effective_priority, sort_reviews
 from .survey import abstract_excerpt
-from .topic_relevance import pool_topics
+from .topic_relevance import anchor_names, pool_topics
+from .llm.fragment_links import reference_hints
 
 
 def baseline(rows, records, focus):
@@ -38,9 +39,13 @@ def replay(work, focus=None):
         focus = selection.get("focus", {})
     effective_priority(focus)
     analysis = interpret(focus)
-    aliases = {r["key"]: r["anchor"].get("aliases", []) for r in selection["representatives"]}
+    targets = {r["key"]: {**r["anchor"], "publication_date": r.get("publication_date", "")}
+               for r in selection["representatives"]}
     screening, positive, decisions = ([json.loads(line) for line in p.read_bytes().splitlines() if line] for p in paths[3:])
     records = {(r["anchor_key"], r["paper_id"]): r for r in screening}
+    for (anchor, _), record in records.items():
+        if "reference_hints" not in record and record.get("verdict") == "FRAGMENT_POSITIVE":
+            record["reference_hints"] = reference_hints(targets[anchor], record["fragments"])
     known = {(r["anchor_key"], r["work_id"]) for r in positive}
     reviewed = {(r["anchor_key"], r["work_id"]) for r in decisions} | known
     results = []
@@ -58,7 +63,7 @@ def replay(work, focus=None):
                 raise ValueError(f"引句与存档不符 {anchor}/{pid}")
             rows.append({**raw[pid], "paper_id": pid, "screening_level": saved["level"],
                          "fragment_quote": fragment, "context_recovery": saved.get("context_recovery")})
-        stats, hints = pool_topics(pool, records, analysis, aliases[anchor], abstract_excerpt)
+        stats, hints = pool_topics(pool, records, analysis, anchor_names(targets[anchor]), abstract_excerpt)
         if len({r["paper_id"] for r in rows}) != len(rows):
             raise ValueError("重复候选")
         priority = focus.get("priority", DEFAULT_PRIORITY)

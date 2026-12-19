@@ -17,6 +17,7 @@ from .batch_w10 import ALIASES
 from .call_budget import BudgetExceeded, CallBudget
 from .context_retry import NO_CONTEXT_FULLTEXT, missing_context_works, source_interrupted
 from .review_priority import LABELS, effective_priority, sort_reviews
+from .topic_relevance import anchor_names, pool_topics
 from .fetch import FetchClient
 from .field_roster import roster_digest
 from .llm.anchored import window
@@ -196,7 +197,6 @@ def review_queue(ranked, records, focus, *, analysis=None, aliases=None, statist
     """Only an entirely context-free pool may bypass the fragment gate."""
     from .investigation_intent import interpret
     from .survey import abstract_excerpt
-    from .topic_relevance import pool_topics
 
     analysis = analysis or interpret(focus)
     queue = {}
@@ -277,7 +277,21 @@ def paper_pool(survey_work, selection, rep, edges=()):
             if earliest <= (work.get("publication_date") or "") <= latest]
     semantic_rows, _, _ = normalize_s2(list(edges), rows, earliest, latest, cutoff)
     rows.extend(semantic_rows)
-    return ranked_candidates(list({row["id"]: row for row in rows}.values()), cutoff, set())[0]
+    candidates, _ = ranked_candidates(list({row["id"]: row for row in rows}.values()), cutoff, set())
+    if selection.get("focus", {}).get("research_directions"):
+        from .survey import abstract_excerpt
+
+        # Preserve a usable excerpt from a merged version, without carrying full
+        # abstracts or inverted indexes through the queue and acquisition files.
+        excerpts = {row["id"]: text for row in rows if (text := abstract_excerpt(row))}
+        for work in candidates:
+            text = excerpts.get(work["id"]) or next(
+                (excerpts[wid] for wid in work["version_work_ids"] if excerpts.get(wid)), "")
+            work.pop("abstract_inverted_index", None)
+            work.pop("abstract", None)
+            if text:
+                work["abstract_excerpt"] = text
+    return candidates
 
 
 def has_openalex_id(work, pid):
@@ -530,7 +544,8 @@ def discover(args, *, budget=None, rules_path=None):
                 # the pool reader reuses every saved page and requests the missing pages.
                 try:
                     online_edges, context_status[key] = s2_citing_pool(
-                        client, output / "s2-snapshots", key, rep["anchor"])
+                        client, output / "s2-snapshots", key, rep["anchor"],
+                        include_abstract=bool(preferences.get("research_directions")))
                 except BudgetExceeded as exc:
                     raise BudgetExceeded(f"代表作 {key} 的引用语境获取暂停。{exc}") from exc
             edges = [*survey_edges, *online_edges]
@@ -571,7 +586,7 @@ def discover(args, *, budget=None, rules_path=None):
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
     statistics = {}
     queue = review_queue(ranked, screening_rows, preferences, analysis=selection.get("keyword_analysis"),
-                         aliases={k: rep["anchor"].get("aliases", []) for k, rep in reps.items()},
+                         aliases={k: anchor_names(rep["anchor"]) for k, rep in reps.items()},
                          statistics=statistics)
     write_json(output / "keyword-statistics.json", statistics)
     order = effective_priority(preferences)

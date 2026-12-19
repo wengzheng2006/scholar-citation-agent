@@ -338,9 +338,11 @@ def anchor_for(work):
 
 
 def abstract_excerpt(work):
+    if work.get("abstract_excerpt"):
+        return work["abstract_excerpt"]
     abstract = work.get("abstract_inverted_index") or {}
     words = sorted((position, word) for word, positions in abstract.items() for position in positions)
-    text = " ".join(word for _, word in words)
+    text = " ".join(word for _, word in words) or (work.get("abstract") or "").strip()
     sentences = re.split(r"(?<=[.?!])\s+(?=[A-Z])", text)
     selected = next((sentence for sentence in sentences if re.search(
         r"\bwe (?:propose|introduce|present|develop|design|release)\b", sentence, re.I)), sentences[0])
@@ -350,7 +352,7 @@ def abstract_excerpt(work):
 
 
 def select_survey(config, output, *, budget=None, partial=False):
-    from .batch_sources import ranked_candidates
+    from .batch_sources import FIELDS, ranked_candidates
     from .batch_w07 import write_jsonl
     from .investigation_intent import prepare
     from .fetch import FetchClient
@@ -365,6 +367,8 @@ def select_survey(config, output, *, budget=None, partial=False):
     scope = config["scope"]
     sources = source_settings(config.get("sources"))
     analysis = prepare(output, config.get("focus", {}), budget)
+    include_abstract = bool(config.get("focus", {}).get("research_directions"))
+    citation_fields = FIELDS + (",abstract_inverted_index" if include_abstract else "")
     works = representatives(index, teacher, scope, focus=config.get("focus"), analysis=analysis)
     if not works:
         raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
@@ -384,11 +388,11 @@ def select_survey(config, output, *, budget=None, partial=False):
             elif provider == "openalex":
                 ids = "|".join(wid.rsplit("/", 1)[-1] for wid in work["version_work_ids"])
                 filters = f"cites:{ids},from_publication_date:{earliest},to_publication_date:{latest}"
-                oa_rows, providers[provider] = index.collect_works(key, filters, partial=partial)
+                oa_rows, providers[provider] = index.collect_works(key, filters, fields=citation_fields, partial=partial)
             else:
                 edges, providers[provider] = s2_citing_pool(
                     client, output / "s2-snapshots", key, anchor,
-                    partial=False)
+                    partial=False, include_abstract=include_abstract)
         bounded = [{**row, "index_sources": ["openalex"]} for row in oa_rows
                    if earliest <= (row.get("publication_date") or "") <= latest]
         if "semantic_scholar" in requested:

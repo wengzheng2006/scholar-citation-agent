@@ -47,7 +47,7 @@ def s2_identifiers(anchor):
     return [*(f"DOI:{doi}" for doi in anchor["dois"]), *(f"ARXIV:{arxiv}" for arxiv in anchor["arxiv"])]
 
 
-def s2_citing_pool(client, directory, key, anchor, *, partial=False):
+def s2_citing_pool(client, directory, key, anchor, *, partial=False, include_abstract=False):
     from .survey import snapshot
 
     headers = s2_headers()
@@ -71,6 +71,8 @@ def s2_citing_pool(client, directory, key, anchor, *, partial=False):
             offset = 0
             while offset is not None:
                 fields = "contexts,citingPaper.title,citingPaper.year,citingPaper.publicationDate,citingPaper.externalIds,citingPaper.openAccessPdf,citingPaper.authors"
+                if include_abstract:
+                    fields += ",citingPaper.abstract"
                 query = urlencode({"offset": offset, "limit": 100, "fields": fields})
                 page_name = f"{key}-{i}-citations-{offset}.json"
                 page = snapshot(client, directory / page_name, f"{S2}{pid}/citations?{query}", headers=headers)
@@ -137,5 +139,7 @@ def normalize_s2(edges, oa_rows, earliest, latest, cutoff):
                            "publication_date": published, "type": "preprint" if doi.startswith("10.48550/arxiv.") else "article",
                            "doi": f"https://doi.org/{doi}" if doi else None, "locations": locations, "authorships": [],
                            "index_sources": ["semantic_scholar"]})
+        if isinstance(paper.get("abstract"), str) and paper["abstract"].strip():
+            normalized[-1]["abstract"] = paper["abstract"]
         scoped_edges.append(edge)
     return normalized, scoped_edges, missing_date
