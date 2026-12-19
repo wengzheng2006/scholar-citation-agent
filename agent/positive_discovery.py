@@ -30,7 +30,7 @@ from .representatives_w06 import doi_value, norm_title
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "directed-review-v6"
+DISCOVERY_POLICY = "directed-review-v8"
 SIGNALS = {
     "adoption": (6, r"\b(?:we|our\s+(?:study|method|evaluation|framework|system|experiments?))\b[^.!?]{0,85}\b(?:adopt|use|employ|implement|apply|utilize|utilise|follow|incorporat|integrat|reproduc|replicat|leverage|replace|build|choos|chose|select|sample)\w*\b"),
     "extension": (5, r"\b(?:build(?:ing|s|t)?\s+(?:up)?on|extend(?:s|ed|ing)?|adapt(?:s|ed|ing)?|based\s+on|replace\w*[^.!?]{0,65}\bwith)\b"),
@@ -153,11 +153,38 @@ def add_named_support(item, paragraphs):
             "supplemental_context": [w["text"] for w in [*windows, *additions]]}
 
 
+def recovery_trigger(record):
+    """Only recover damaged, undecidable mentions with an unambiguous local link."""
+    if record["verdict"] != "NEEDS_MORE_CONTEXT":
+        return None
+    hints = record.get("reference_hints", {})
+    fragments = record.get("fragments", {})
+    damage = hints.get("damage", {})
+    for marker, link in hints.get("markers", {}).items():
+        if link.get("other_names") or link.get("ambiguous_year"):
+            continue
+        named = [ref for ref in link["named_in"] if ref in fragments and ref not in damage
+                 and len(compact(fragments[ref])) >= 12]
+        if not named:
+            continue
+        for ref in link["mentions"]:
+            if (ref in fragments and damage.get(ref)
+                    and record.get("fragment_statuses", {}).get(ref) == "UNCERTAIN"):
+                return {"fragment_id": ref, "marker": marker,
+                        "named_in": named}
+    return None
+
+
 def screened_candidates(ranking, verdicts):
     for row in ranking:
         record = verdicts[row["anchor_key"], short_id(row["work"]["id"])]
         if record["verdict"] == "FRAGMENT_POSITIVE":
             yield {**row, "fragment_quote": record["evidence"]["quote"]}
+        elif trigger := recovery_trigger(record):
+            # The intact index sentence checks source identity only. The classifier
+            # receives actual linked paragraphs, never a reconstructed quotation.
+            yield {**row, "context_recovery": trigger,
+                   "fragment_quote": record["fragments"][trigger["named_in"][0]]}
 
 
 def fragment_match_text(text):
@@ -319,7 +346,8 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
                 batch = []
                 remaining = targets[key] - len(positive[key])
                 for row in ranking[start:start + min(batch_size, 3, remaining)]:
-                    if row["screening_level"] != level:
+                    if (row["screening_level"] != level or
+                            bool(row.get("context_recovery")) != bool(ranking[start].get("context_recovery"))):
                         break
                     batch.append(row)
                 path = directory / f"{key}-{start:06d}.json"
@@ -504,13 +532,13 @@ def discover(args, *, budget=None, rules_path=None):
         reason = next(row["reason"] for row in verdicts.values() if row["verdict"] == "BUDGET_LIMIT")
         raise BudgetExceeded(f"引用片段初筛暂停，保留已核实的全文结果。{reason}")
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
-    queue = {key: list(screened_candidates(rows, verdicts)) for key, rows in ranked.items()}
+    queue = {key: list(screened_candidates(rows, screening_rows)) for key, rows in ranked.items()}
     for key, rows in queue.items():
         def priority(row):
             pid = short_id(row["work"]["id"])
-            evidence = verdicts[key, pid]["evidence"]
-            text = (row["work"]["display_name"] + " " + evidence["quote"]).casefold()
-            return (-LEVEL_PRIORITY[row["screening_level"]],
+            evidence = verdicts[key, pid]["evidence"] or {}
+            text = (row["work"]["display_name"] + " " + row["fragment_quote"]).casefold()
+            return (-LEVEL_PRIORITY[row["screening_level"]], bool(row.get("context_recovery")),
                     evidence.get("label") not in focus.get("citation_types", []),
                     not any(term.casefold() in text for term in focus.get("research_directions", [])),
                     row["discovery_rank"])
@@ -520,7 +548,7 @@ def discover(args, *, budget=None, rules_path=None):
     write_json(output / "screened-queue.json", {key: [
         {"paper_id": short_id(row["work"]["id"]), "level": row["screening_level"],
           "discovery_rank": row["discovery_rank"],
-          "fragment_quote": row.get("fragment_quote")}
+          "fragment_quote": row.get("fragment_quote"), "context_recovery": row.get("context_recovery")}
         for row in rows] for key, rows in queue.items()})
     screened_at = monotonic()
     (output / "pdfs").mkdir(exist_ok=True)
@@ -529,7 +557,9 @@ def discover(args, *, budget=None, rules_path=None):
     api_key = OpenAlex(client, output / "index").key
 
     def acquisition_key(row):
-        return row["anchor_key"], row["work"]["id"], row.get("fragment_quote")
+        trigger = row.get("context_recovery") or {}
+        return (row["anchor_key"], row["work"]["id"], row.get("fragment_quote"),
+                trigger.get("fragment_id"), trigger.get("marker"), tuple(trigger.get("named_in", ())))
 
     acquired = ({acquisition_key(row): row["fulltext"] for row in read_json(manifest)}
                 if manifest.is_file() else {})
@@ -537,9 +567,11 @@ def discover(args, *, budget=None, rules_path=None):
     classifier = SurveyCitationClassifier(output, cache=output / "model-cache", budget=budget)
 
     def fetch(row):
-        verdict = verdicts.get((row["anchor_key"], short_id(row["work"]["id"])), {})
-        if verdict.get("verdict") != "FRAGMENT_POSITIVE":
-            raise ValueError(f"候选没有通过引用片段初筛：{row['work']['id']}")
+        record = screening_rows[row["anchor_key"], short_id(row["work"]["id"])]
+        if record["verdict"] != "FRAGMENT_POSITIVE" and not recovery_trigger(record):
+            raise ValueError(f"候选不符合全文核查条件：{row['work']['id']}")
+        if trigger := row.get("context_recovery"):
+            row = {**row, "recovery_quotes": [record["fragments"][ref] for ref in trigger["named_in"]]}
         try:
             return acquire(client, row, output, sources["fulltext_routes"],
                            reps[row["anchor_key"]]["anchor"], api_key), None
@@ -549,7 +581,8 @@ def discover(args, *, budget=None, rules_path=None):
     def inspect(key, batch, previous):
         batch_started = monotonic()
         level = batch[0]["screening_level"]
-        progress(f"{key} · 初筛通过 {len(queue[key])} 篇 · 正在核查暂定 {level} 档第 {batch[0]['discovery_rank']} 位起的 {len(batch)} 篇")
+        stage = "补取语境并复判" if batch[0].get("context_recovery") else "全文核查"
+        progress(f"{key} · {stage} · 暂定 {level} 档第 {batch[0]['discovery_rank']} 位起的 {len(batch)} 篇")
         for row in previous.get("acquisition", []):
             if row["fulltext"].get("reason") != "HTTP_BUDGET_PENDING":
                 acquired[acquisition_key(row)] = row["fulltext"]
@@ -581,7 +614,8 @@ def discover(args, *, budget=None, rules_path=None):
         grouped = defaultdict(list)
         for job in model_inputs(survey_work.parent, anchor_output, candidates=rows):
             grouped[job[0]["work_id"]].append(job)
-        hints = {short_id(row["work"]["id"]): row["fragment_quote"] for row in batch}
+        hints = {short_id(row["work"]["id"]): "" if row.get("context_recovery") else row["fragment_quote"]
+                 for row in batch}
         proposals = [proposal for pid, jobs in grouped.items()
                      for proposal in rank_paragraphs(jobs, args.paragraphs, fragment_quote=hints[pid])]
         located_at = monotonic()
@@ -594,7 +628,7 @@ def discover(args, *, budget=None, rules_path=None):
                 "located": sum(any(job[1] is not None for job in jobs) for jobs in grouped.values()),
                 "paragraphs": len(proposals), "paused": bool(pauses), "budget_reason": next(iter(pauses), None)}
 
-    queue_plan = {key: [(row["work"]["id"], row.get("fragment_quote")) for row in rows] for key, rows in queue.items()}
+    queue_plan = {key: [acquisition_key(row) for row in rows] for key, rows in queue.items()}
     batch_key = hashlib.sha256(repr((ranking_identity, queue_plan)).encode()).hexdigest()[:20]
     batches_dir = output / "batches"
     batches_dir.mkdir(exist_ok=True)
@@ -613,6 +647,8 @@ def discover(args, *, budget=None, rules_path=None):
         batch_counts = Counter(batch["screening_level"] for batch in batches)
         results.extend(outcomes)
         acquisition.extend(rows)
+        recovered = {short_id(r["work"]["id"]) for r in rows if r.get("context_recovery")}
+        recovery_batches = [b for b in batches if b["acquisition"] and b["acquisition"][0].get("context_recovery")]
         coverage[key] = {"pool_size": pool_sizes[key], "papers_selected": len(rows),
                          "by_format": dict(Counter(r["fulltext"].get("format", "PDF") for r in rows
                                                    if r["fulltext"]["status"] == "FULLTEXT")),
@@ -634,6 +670,11 @@ def discover(args, *, budget=None, rules_path=None):
                          "positive_papers": len(positive_ids),
                          "total_positive_papers": len(positive_ids), "target_positive_papers": targets[key],
                          "fragment_screening": dict(screening_counts[key]),
+                         "context_recovery": {
+                             "eligible": sum(bool(r.get("context_recovery")) for r in queue[key]),
+                             "attempted": len(recovered), "positive": len(recovered & positive_ids),
+                             "located": sum(b["located"] for b in recovery_batches),
+                             "seconds": round(sum(sum(b["timing_seconds"].values()) for b in recovery_batches), 3)},
                          "fragment_quote_priority": True,
                          "timing_seconds": {phase: round(sum(b["timing_seconds"][phase] for b in batches), 3)
                                             for phase in ("fulltext", "locate", "analysis")},

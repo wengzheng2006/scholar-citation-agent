@@ -138,7 +138,8 @@ def acquire(client, row, output, order, anchor, key):
 
 def _acquire(client, row, output, order, anchor, key, cached=None):
     work, attempts = row["work"], []
-    hint = compact(row.get("fragment_quote") or "")
+    quotes = row.get("recovery_quotes") if row.get("context_recovery") else None
+    hints = [compact(text) for text in (quotes or [row.get("fragment_quote") or ""])]
     if cached:
         kind = next(k for k, name in FORMATS.items() if name == cached[0])
         candidates = [(kind, cached[1].url, {})]
@@ -166,10 +167,15 @@ def _acquire(client, row, output, order, anchor, key, cached=None):
         if not parsed["hits"]:
             attempt.update(outcome="NO_LINKED_REFERENCE")
             continue
-        if len(hint) < 12 or not any(hint in compact(parsed["paragraphs"][h["location"]["paragraph_number"]-1]["text"])
-                                     for h in parsed["hits"]):
+        linked = [compact(parsed["paragraphs"][h["location"]["paragraph_number"]-1]["text"])
+                  for h in parsed["hits"]]
+        matched = next((i for i, hint in enumerate(hints)
+                        if len(hint) >= 12 and any(hint in text for text in linked)), None)
+        if matched is None:
             attempt.update(outcome="FRAGMENT_MISMATCH")
             continue
+        if quotes:
+            attempt["matched_fragment"] = row["context_recovery"]["named_in"][matched]
         digest = hashlib.sha256(body).hexdigest()
         path = output / "texts" / f"{digest}.{kind.lower()}.txt"
         path.parent.mkdir(parents=True, exist_ok=True)

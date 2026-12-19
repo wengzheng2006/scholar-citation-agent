@@ -8,6 +8,7 @@ from ..call_budget import BudgetExceeded
 from .anchored import as_object
 from .context import CitationClassifier, dump
 from .review_queue import POSITIVE
+from .fragment_links import reference_hints
 
 
 PROMPT = Path(__file__).with_name("fragment_screen.prompt.txt")
@@ -27,6 +28,9 @@ def decode(raw, item):
         if not isinstance(pid, str) or pid not in papers or pid in result or not isinstance(reason, str) or not reason.strip():
             raise ValueError("SCHEMA_FIELDS")
         fragments = papers[pid]["fragments"]
+        hints = papers[pid].get("reference_hints", {})
+        broken = {fid for fid, flags in hints.get("damage", {}).items()
+                  if "missing_action_after_broken_citation" in flags}
         if (not isinstance(statuses, dict) or statuses.keys() != fragments.keys()
                 or any(not isinstance(s, str) or s not in FRAGMENT_STATUSES | POSITIVE for s in statuses.values())):
             raise ValueError("SCHEMA_FIELDS")
@@ -42,12 +46,20 @@ def decode(raw, item):
                 raise ValueError("SCHEMA_FIELDS")
             if quote not in fragments[ref]:
                 raise ValueError("QUOTE_NOT_EXACT_SUBSTRING")
-            verdict = "FRAGMENT_POSITIVE"
-        else:
-            if evidence is not None:
-                raise ValueError("SCHEMA_FIELDS")
-            verdict = ("NEEDS_MORE_CONTEXT" if "UNCERTAIN" in labels else
-                       "BACKGROUND_ONLY" if labels == {"BACKGROUND"} else "NON_POSITIVE_IN_FRAGMENTS")
+        elif evidence is not None:
+            raise ValueError("SCHEMA_FIELDS")
+
+        # Check the original response first. A missing predicate cannot be recovered
+        # by substituting a background fragment or editing the evidence quote.
+        statuses.update(dict.fromkeys(broken, "UNCERTAIN"))
+        if evidence and evidence["fragment_id"] in broken:
+            row = {**row, "evidence": None, "reason": "引文断裂且缺少明确行为，需补充语境。"}
+            statuses = {fid: "UNCERTAIN" if value == "POSITIVE" else value
+                        for fid, value in statuses.items()}
+        labels = set(statuses.values())
+        verdict = ("FRAGMENT_POSITIVE" if "POSITIVE" in labels else
+                   "NEEDS_MORE_CONTEXT" if "UNCERTAIN" in labels else
+                   "BACKGROUND_ONLY" if labels == {"BACKGROUND"} else "NON_POSITIVE_IN_FRAGMENTS")
         result[pid] = {**row, "fragment_statuses": statuses, "verdict": verdict}
     return result
 
@@ -60,7 +72,7 @@ def requests_for(target, papers):
         if batch and (len(batch) == 4 or size + length > 14000):
             yield {"target": target, "papers": batch}
             batch, size = [], 0
-        batch.append(paper)
+        batch.append({**paper, "reference_hints": reference_hints(target, paper["fragments"])})
         size += length
     if batch:
         yield {"target": target, "papers": batch}
@@ -84,7 +96,10 @@ def screen(output, work, budget):
     def classify(job):
         key, batch = job
         try:
-            return key, model.classify(batch, run_id=f"fragment:{key}:{batch['papers'][0]['paper_id']}")
+            decisions = model.classify(batch, run_id=f"fragment:{key}:{batch['papers'][0]['paper_id']}")
+            for paper in batch["papers"]:
+                decisions[paper["paper_id"]]["reference_hints"] = paper["reference_hints"]
+            return key, decisions
         except BudgetExceeded as exc:
             state, reason = "BUDGET_LIMIT", str(exc)
         except (OSError, RuntimeError, ValueError) as exc:
