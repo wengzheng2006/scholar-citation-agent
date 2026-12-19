@@ -157,6 +157,7 @@ def status(task):
     return {"selection_warnings": selection.get("selection_warnings", []),
             "progress": progress, "id": task.name, "status": current, "stage": stage, "message": message,
             "keyword_analysis": read("W-09/keyword-analysis.json"),
+            "partial_available": (root / "W-11-partial/report.html").is_file(),
             "report_available": (root / "W-11/report.html").is_file(),
             "completed": state.get("completed", []), "budget": read("call-budget.json"),
             "works": selection.get("representatives", []),

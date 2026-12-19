@@ -100,18 +100,36 @@ def study_summary(records, sentences):
     return " ".join(dict.fromkeys(parts))
 
 
-def build(work, destination, *, budget=None):
-    selection = read_json(work / "selection.json")
+def build(work, destination, *, budget=None, partial=None):
+    discovery = work / "discovery"
+    checkpoint = None
+    if partial:
+        from .partial import checkpoint_data
+        checkpoint = checkpoint_data(discovery, partial)
+    if partial and not (work / "selection.json").exists():
+        config = read_json(work.parent / "pipeline.json")["survey"]
+        selection = {**config, "mode": "directed", "representatives": []}
+        checkpoint = ([], [], {})
+    else:
+        selection = read_json(work / "selection.json")
     if selection.get("mode") != "directed":
         raise ValueError("报告只支持定向调查目录。")
     coverage, papers = {}, {}
     names = {row["key"]: row["anchor"]["title"] for row in selection["representatives"]}
     prominence = destination.parent / "prominence"
-    prominence_stats = read_json(path) if (path := prominence / COVERAGE_FILE).is_file() else None
+    include_authors = not partial or "prominence" in partial["completed"]
+    prominence_stats = read_json(path) if include_authors and (path := prominence / COVERAGE_FILE).is_file() else None
     scoped_prominence = bool(prominence_stats and prominence_stats.get("paper_scope") == POSITIVE_PAPER_SCOPE)
-    evidence = citing_evidence(work, names, papers, prominence, include_prominence=scoped_prominence)
-    discovery = work / "discovery"
-    additional = read_json(discovery / "acquisition.json") if (discovery / "acquisition.json").is_file() else []
+    if checkpoint is not None:
+        records, additional, stats = checkpoint
+    else:
+        records = None
+        additional = read_json(path) if (path := discovery / "acquisition.json").is_file() else []
+        stats = read_json(path) if (path := discovery / "coverage.json").is_file() else {}
+    evidence = citing_evidence(work, names, papers, prominence, include_prominence=scoped_prominence, records=records)
+    if partial:
+        for row in evidence:
+            row["source_record"] = "evidence-appendix.jsonl"
     acquisition = {r["work"]["id"].rsplit("/", 1)[-1]: r for r in additional}
     by_pair = {(r["anchor_key"], r["work"]["id"].rsplit("/", 1)[-1]): r["fulltext"] for r in additional}
     group_publications(evidence, acquisition, papers)
@@ -134,11 +152,11 @@ def build(work, destination, *, budget=None):
     representatives = summarize_representatives(selection, evidence, originals, papers)
     positive_papers = {row["independent_work_id"] for row in evidence
                        if row["supports_positive"] and row["eligible_for_selection"]}
-    if (discovery / "coverage.json").is_file():
-        stats = read_json(discovery / "coverage.json")
+    if stats:
         for rep in representatives:
             rep["discovery"] = stats[rep["key"]]
-        coverage["discovery"] = {"by_anchor": stats, "sources": read_json(discovery / "context-sources.json"),
+        context_path = discovery / "context-sources.json"
+        coverage["discovery"] = {"by_anchor": stats, "sources": read_json(context_path) if context_path.exists() else {},
                                  "selected_pairs": len(additional),
                                  "distinct_positive_papers": len({r["independent_work_id"] for r in evidence
                                     if r["line"] == "DIRECTED_DISCOVERY" and r["supports_positive"]})}
@@ -251,10 +269,18 @@ def build(work, destination, *, budget=None):
         "核查队列": "discovery/screened-queue.json", "正文获取": "discovery/acquisition.json",
         "逐条判定": "discovery/decisions.jsonl", "检索统计": "discovery/coverage.json",
     }
+    if partial and checkpoint is not None:
+        logs = {"选篇快照": "selection.json", "索引覆盖": "source-coverage.json",
+                "初筛进度": "discovery/fragment-screening-progress.jsonl", "检索进度": "discovery/progress.json"}
     summary["process_files"] = {label: "../W-09/" + name for label, name in logs.items()
                                 if (work / name).is_file()}
     summary["focus"] = {k: v for k, v in selection.get("focus", {}).items() if k != "priority"}
-    writing = synthesize(destination, representatives, published, budget, summary["focus"], compact=True)
+    if partial:
+        summary["partial"] = partial
+        writing = {"report_policy": "offline-checkpoint", "model": None, "analyses": {},
+                   "evidence_ids": {f"E{i:02d}": row["id"] for i, row in enumerate(published, 1)}}
+    else:
+        writing = synthesize(destination, representatives, published, budget, summary["focus"], compact=True)
     for rep in representatives:
         sentences = writing["analyses"].get(rep["key"], [])
         for article in rep["articles"]:
@@ -266,7 +292,7 @@ def build(work, destination, *, budget=None):
                         scholars.setdefault(author["person_id"], author)
             article["scholars"] = list(scholars.values())
             article["summary"] = study_summary(records, sentences)
-    summary["writing"] = {k: writing[k] for k in ("report_policy", "model", "input_sha256")}
+    summary["writing"] = {k: writing[k] for k in ("report_policy", "model", "input_sha256") if k in writing}
     if budget is not None:
         if budget.path == destination.parent / "call-budget.json":
             summary["call_budget"] = read_json(budget.path)

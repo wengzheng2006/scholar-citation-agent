@@ -18,8 +18,9 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  const goal=Number(values['positive_discovery.target_per_work'])
  const byId=new Map(data.items.map(w=>[w.id,w]))
  const selected=ids.map(id=>byId.get(id)!)
- const first=data.selection.map(id=>byId.get(id)!)
- const pool=[...first,...data.items.filter(w=>!data.selection.includes(w.id))]
+ const pool=React.useMemo(()=>[...data.items].sort(
+   (a,b)=>(b.citations??-1)-(a.citations??-1)
+ ),[data.items])
  const words=query.trim().toLowerCase().split(/\s+/)
  const matches=pool.filter(w=>words.every(q=>[w.title,...w.versions].join(' ').toLowerCase().includes(q)))
  const toggle=(id:string)=>choose(prev=>prev.includes(id)?prev.filter(k=>k!==id):[...prev,id])
@@ -38,12 +39,12 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
          <button onClick={()=>refresh()} disabled={busy}><RotateCcw/>重新推荐</button>
        </div>
        <h2>选择代表作</h2>
-       <p>在 {data.items.length} 篇作品中{data.manual?'按输入选中':'推荐'} {first.length} 篇。点击论文可增减选篇。</p>
+       <p>在 {data.items.length} 篇作品中{data.manual?'按输入选中':'推荐'} {data.selection.length} 篇。点击论文可增减选篇。</p>
        <small>区间估算取自 OpenAlex，未扣除重复版本或非论文记录。被引总数与正向引用数量不同。</small>
        {data.warnings.map(m=><p key={m} className="pick-warn">{m}</p>)}
        <label className="pick-search"><Search/><input type="search" aria-label="搜索代表作" placeholder="搜索题名或 OpenAlex ID"
          value={query} onChange={e=>{search(e.target.value);more(12)}}/></label>
-       <small>共 {matches.length} 篇 · 题名与主题优先，同分按全文线索、发表日期排列</small>
+       <small>共 {matches.length} 篇 · 按 OpenAlex 总被引量从高到低排列，未知排在最后</small>
      </div>
      {matches.slice(0,limit).map(w=>{
        const on=ids.includes(w.id)
@@ -57,7 +58,7 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
              {w.named&&<em>题名命中</em>}
              {w.hits.map(hit=><em key={hit}>{hit}</em>)}
            </span>
-           <span className="pick-meta">被引 {w.citations??'未知'}{w.estimate!==null&&' · 区间估算 '+w.estimate+' 条'}
+           <span className="pick-meta">总被引 {w.citations??'未知'}{w.estimate!==null&&' · 区间估算 '+w.estimate+' 条'}
              {risk(w)&&<span>{risk(w)}</span>}</span>
          </span>
        </label>

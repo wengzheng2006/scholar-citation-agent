@@ -90,6 +90,15 @@ def pipeline(args):
         raise ValueError("输出目录必须与冻结输入目录分开。")
     work = output / "W-09"
     state_path = output / "pipeline.json"
+
+    def show_options():
+        if output.parent.parent == ROOT / "investigations" and output.name == "output":
+            print(f"继续调查  python run.py resume {output.parent.name}")
+            print(f"离线阶段报告  python run.py partial-report {output.parent.name}")
+        else:
+            print(f'继续调查  python run.py all --config "{args.config}" --output "{output}"')
+            print(f'离线阶段报告  python run.py partial-report --output "{output}"')
+
     rules = args.prominence_config or SURVEY_RULES
     policies = {"discovery": [DISCOVERY_POLICY, roster_digest(rules), LOCATE_POLICY, CITATION_POLICY],
                 "prominence": [HONOR_POLICY, POSITIVE_PAPER_SCOPE, hashlib.sha256(IDENTITIES.read_bytes()).hexdigest()],
@@ -110,7 +119,7 @@ def pipeline(args):
             tmp = state_path.with_suffix(".tmp")
             write_json(tmp, state)
             tmp.replace(state_path)
-        retry_context = args.stage == "all" and "report" in done and pending_context_works(work)
+        retry_context = args.stage == "all" and "discovery" in done and pending_context_works(work)
         for stage, policy in policies.items():
             if stage in done and state["evidence_policies"].get(stage) != policy:
                 if stage == "discovery":
@@ -182,14 +191,18 @@ def pipeline(args):
                     raise BudgetExceeded(f"已达到 {budget.blocked['limit']}，请调整后续跑。")
             except (Exception, KeyboardInterrupt) as exc:
                 save("paused" if isinstance(exc, (BudgetExceeded, KeyboardInterrupt)) else "failed", stage, str(exc))
+                show_options()
                 raise
             done.append(stage)
             # A downstream resume must not relabel old discovery batches as newly verified.
             state["evidence_policies"].update({name: policy for name, policy in policies.items()
                                                if name == stage or name not in done})
-            pending = pending_context_works(work) if stage == "report" else []
+            pending = pending_context_works(work) if stage == "discovery" else []
             if pending:
                 save("paused", "discovery", retry_message(pending))
+                print(state["message"])
+                show_options()
+                return
             else:
                 save("completed" if stage == "report" else "ready")
         if "report" in done:
@@ -200,6 +213,20 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         argv = ["--help"]
+    if argv[0] == "partial-report":
+        from agent.tasks import find_task
+        from agent.report.partial import generate
+        parser = argparse.ArgumentParser(description="根据已保存的调查资料生成离线阶段报告，保留原断点。")
+        group = parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("task", nargs="?", help="网页或向导任务编号")
+        group.add_argument("--output", type=Path, help="独立调查输出目录")
+        args = parser.parse_args(argv[1:])
+        try:
+            root = args.output or find_task(args.task) / "output"
+            print(generate(root))
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.error(str(exc))
+        return 0
     if argv[0] == "web":
         if not (ROOT / "frontend/dist/index.html").is_file():
             raise SystemExit("请先在 frontend 目录运行 pnpm install 和 pnpm run build")
@@ -222,7 +249,7 @@ def main(argv=None):
         tool = parser.parse_args(argv[1:])
         return subprocess.call([sys.executable, "-m", TOOLS[tool.name], *tool.args], cwd=ROOT)
 
-    parser = argparse.ArgumentParser(description="选篇与索引、定向检索、声望核验、生成报告", epilog="交互命令 wizard | tasks | status ID | resume ID | web | tools --help")
+    parser = argparse.ArgumentParser(description="选篇与索引、定向检索、声望核验、生成报告", epilog="交互命令 wizard | tasks | status ID | resume ID | partial-report ID | web | tools --help")
     parser.add_argument("stage", nargs="?", choices=("all", *STAGES), default="all")
     parser.add_argument("--config", type=Path, default=ROOT / "survey-kaiyu-3papers.json")
     parser.add_argument("--prominence-config", type=Path)

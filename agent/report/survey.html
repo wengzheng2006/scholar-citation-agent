@@ -73,23 +73,38 @@
 <main>
   <header>
     <div class="meta">学者引用调研</div>
-    <h1>{{ survey.teacher.name }}代表作的引用影响</h1>
-    <p class="meta">{% if survey.teacher.institution %}{{ survey.teacher.institution }} · {% endif %}<a href="https://openalex.org/{{ survey.teacher.openalex_id }}">作者档案 · {{ survey.teacher.index_name }}</a></p>
+    <h1>{{ survey.teacher.name }}代表作的引用影响{% if survey.partial %} · 阶段报告{% endif %}</h1>
+    {% if survey.partial %}
+      <div class="contribution"><strong>调查尚未完成 · {{ survey.partial.generated }}</strong>
+        <p>仅汇总生成时已保存的材料，未联网或新增模型调用。未完成的核查不计入正向结果。</p>
+        {% if survey.partial.message %}<p>{{ survey.partial.message }}</p>{% endif %}
+        {% if "prominence" not in survey.partial.completed %}<p>声望核验尚未完成，学者身份、等级和入选顺序待确认。</p>{% endif %}
+        {% if not representatives %}<p>尚未保存代表作清单，当前只能展示调查范围。</p>
+        {% elif not survey.discovery %}<p>尚无完整的全文核查统计，不能据此判断作品是否获得正向引用。</p>{% endif %}
+      </div>
+    {% endif %}
+    {% if survey.teacher.openalex_id %}<p class="meta">{% if survey.teacher.institution %}{{ survey.teacher.institution }} · {% endif %}<a href="https://openalex.org/{{ survey.teacher.openalex_id }}">作者档案 · {{ survey.teacher.index_name or survey.teacher.name }}</a></p>{% endif %}
   </header>
   <nav aria-label="报告目录">
     <a href="#selection">选篇依据</a><a href="#findings">逐篇影响</a><a href="#coverage">筛选与覆盖</a><a href="#evidence">证据附录</a>
   </nav>
   <section id="selection">
     <h2>代表作筛选依据</h2>
+    {% if representatives %}
     <p>{% if survey.focus and survey.focus.research_directions and not survey.scope.representative_ids %}优先匹配题名及摘要中的关注词“{{ survey.focus.research_directions|join("、") }}”。{% endif %}代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% elif survey.representative_selection_policy == "openalex-feasible-topic-v3" %}优先匹配点名作品及主题，同分按公开全文线索和日期选择。自动选篇检查调查范围与引用储备，署名角色和被引数不参与排序。{% for message in survey.selection_warnings %} {{ message }}{% endfor %}{% elif survey.representative_selection_policy == "openalex-topic-availability-date-v2" %}按{% if survey.focus.research_directions %}主题相关性、{% endif %}公开全文线索和发表日期（由新到旧）选择。{% elif survey.representative_selection_policy == "openalex-availability-date-v1" %}按公开全文线索和发表日期（由新到旧）选择。{% elif survey.representative_selection_policy == "openalex-leadership-tier-v1" %}OpenAlex 标为通讯作者、第一作者或末位作者的作品同列优先组。组内按被引数降序，同分时参考公开全文线索。{% else %}按 OpenAlex 被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
     <p>共选取 {{ representatives|length }} 篇。{% for work in representatives %}<a href="#work-{{ work.key }}">{{ label(work) }}（{{ work.publication_date[:4] }}）</a>{% if work.topic_hits %} <span class="small">匹配 {{ work.topic_hits|map(attribute="concept")|unique|join("、") }}</span>{% endif %}{{ cite(work.selection_id) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% else %}<p>代表作年份 {{ survey.scope.representative_years|join(" 至 ") }}，计划选取 {{ survey.scope.representative_count }} 篇。</p>{% endif %}
   </section>
 
   <section id="findings">
-    <h2>代表作的具体贡献与后续影响</h2>
+    <h2>代表作的具体贡献与后续影响</h2>{% if not representatives %}<p>选篇尚未完成。</p>{% endif %}
     {% for work in representatives %}
     <section id="work-{{ work.key }}">
       <h3>{{ loop.index }}. {{ work.title }}</h3>
+      {% if survey.partial and survey.partial.screening %}
+        {% set counts = survey.partial.screening.get(work.key, {}) %}
+        <p class="small">已记录 {{ counts.values()|sum }} 个候选，其中初筛正向 {{ counts.get("FRAGMENT_POSITIVE", 0) }} 个，待继续初筛 {{ counts.get("BUDGET_LIMIT", 0) }} 个。初筛结果尚未经过全文确认。</p>
+      {% endif %}
       {% if work.contribution %}
         {% if work.contribution.statement %}<p class="contribution"><strong>主要贡献</strong>　{{ work.contribution.statement }} {{ cite(work.contribution.id) }}</p>
         {% else %}<p>原作摘要中的贡献表述 {{ cite(work.contribution.id) }}</p><blockquote lang="en">{{ work.contribution.quote }}</blockquote>{% endif %}
@@ -116,10 +131,10 @@
 
   <section id="coverage">
     <h2>筛选过滤、适用条件与覆盖统计</h2>
-    <p><strong>筛选过滤</strong>　{% if survey.sources %}使用 {{ survey.sources.citation_indexes|join("、") }} 引用索引。{% endif %}{% if survey.scope.citing_from %}检索区间为 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }}{% else %}检索截至 {{ survey.scope.citing_to }}{% endif %}。先筛查引用片段，再核对全文中的引文、位置与参考条目。仅背景提及、基线比较、归属不明或无法核实的记录不计入正向结果。{% if representatives and representatives[0].discovery %}按{{ representatives[0].discovery.priority_labels|default(["作者声望"])|join(" → ") }}优先核查，入选时按最终核验等级排序，按论文合并重复证据。{% endif %}</p>
+    <p><strong>筛选过滤</strong>　{% if survey.sources %}使用 {{ survey.sources.citation_indexes|join("、") }} 引用索引。{% endif %}{% if survey.scope.citing_from %}检索区间为 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }}{% else %}检索截至 {{ survey.scope.citing_to }}{% endif %}。先筛查引用片段，再核对全文中的引文、位置与参考条目。仅背景提及、基线比较、归属不明或无法核实的记录不计入正向结果。{% if representatives and representatives[0].discovery %}按{{ representatives[0].discovery.priority_labels|default(["作者声望"])|join(" → ") }}优先核查，{% if not survey.partial or "prominence" in survey.partial.completed %}入选时按最终核验等级排序，{% endif %}按论文合并重复证据。{% endif %}</p>
     <p><strong>适用条件</strong>　评价归于署名论文，不能据此推断某位作者的个人观点。仅复用资源不等于采用原方法。定向检索受配额、预算和可用正文限制，结果不用于估计总体比例。</p>
     {% if survey.discovery %}
-    {% set stops = {"QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到补查上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"引用来源中断","CITATIONS_EMPTY":"区间内未查到引用","CITATIONS_FAILED":"来源获取失败","CITATIONS_PARTIAL":"来源不完整","CITATIONS_FILTERED":"筛选后无候选","CITATIONS_UNKNOWN":"引用数量未知"} %}
+    {% set stops = {"INTERRUPTED":"仅汇总已存批次","QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到补查上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"引用来源中断","CITATIONS_EMPTY":"区间内未查到引用","CITATIONS_FAILED":"来源获取失败","CITATIONS_PARTIAL":"来源不完整","CITATIONS_FILTERED":"筛选后无候选","CITATIONS_UNKNOWN":"引用数量未知"} %}
     <div class="scroll"><table>
       <thead><tr><th>代表作</th><th>候选</th><th>初筛正向</th><th>送核</th><th>取得全文</th><th>定位</th><th>确认正向</th><th>入选 / 目标</th><th>缺口</th><th>停止原因</th></tr></thead>
       <tbody>{% for work in representatives %}
@@ -139,15 +154,15 @@
       {% endif %}
     {% endfor %}
     {% endif %}
-    <p>跨代表作去重后共确认 {{ survey.distinct_positive_papers }} 篇正向论文{% if survey.positive_papers_with_teacher %}，其中 {{ survey.positive_papers_with_teacher }} 篇由{{ survey.teacher.name }}共同署名{% endif %}。正文仅列配额内入选论文。</p>
-    <p><strong>未知事项</strong>　未核查的候选、缺失正文或无法定位的引文，其引用性质仍未知。未列学者姓名表示尚无足够的身份与荣誉证据。{% if survey.discovery %}{% for work in representatives %}{% set d = work.discovery %}{% if d.papers_selected is defined and d.fulltexts is defined and d.located is defined and d.papers_selected > d.located %}{{ label(work) }} 送核论文中，{{ d.papers_selected - d.fulltexts }} 篇未取得全文，{{ d.fulltexts - d.located }} 篇取得全文但未定位。{% endif %}{% endfor %}{% endif %}{% if survey.prominence and survey.prominence.automatic_results_pending_revalidation %}历史自动荣誉记录需要重新核验。{% endif %}{% if writing.rejected_sentences %}部分分析未生成，已保留原判定依据。{% endif %}</p>
+    {% if not survey.partial or survey.discovery %}<p>跨代表作去重后共确认 {{ survey.distinct_positive_papers }} 篇正向论文{% if survey.positive_papers_with_teacher %}，其中 {{ survey.positive_papers_with_teacher }} 篇由{{ survey.teacher.name }}共同署名{% endif %}。正文仅列配额内入选论文。</p>{% endif %}
+    <p><strong>未知事项</strong>　未核查的候选、缺失正文或无法定位的引文，其引用性质仍未知。{% if not survey.partial or "prominence" in survey.partial.completed %}未列学者姓名表示尚无足够的身份与荣誉证据。{% endif %}{% if survey.discovery %}{% for work in representatives %}{% set d = work.discovery %}{% if d.papers_selected is defined and d.fulltexts is defined and d.located is defined and d.papers_selected > d.located %}{{ label(work) }} 送核论文中，{{ d.papers_selected - d.fulltexts }} 篇未取得全文，{{ d.fulltexts - d.located }} 篇取得全文但未定位。{% endif %}{% endfor %}{% endif %}{% if survey.prominence and survey.prominence.automatic_results_pending_revalidation %}历史自动荣誉记录需要重新核验。{% endif %}{% if writing.rejected_sentences %}部分分析未生成，已保留原判定依据。{% endif %}</p>
   </section>
 
   <section id="evidence">
     <h2>证据附录</h2>
-    <p>证据表　<a href="evidence-appendix.csv">CSV</a> · <a href="evidence-appendix.jsonl">JSONL</a>　<a href="coverage.json">覆盖统计</a>{% if survey.positive_selection %} · <a href="positive-selection.json">入选清单</a>{% endif %} · <a href="synthesis.json">逐篇分析依据</a></p>
+    <p>证据表　<a href="evidence-appendix.csv">CSV</a> · <a href="evidence-appendix.jsonl">JSONL</a>　<a href="coverage.json">覆盖统计</a>{% if survey.positive_selection %} · <a href="positive-selection.json">入选清单</a>{% endif %}{% if not survey.partial %} · <a href="synthesis.json">逐篇分析依据</a>{% endif %}</p>
     <p>过程记录　{% for name, path in survey.process_files.items() %}<a href="{{ path }}">{{ name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
-    <p class="small">分析由 {{ writing.model }} 辅助撰写，未逐句人工复核。点击正文编号可查原文语境和署名来源。</p>
+    <p class="small">{% if survey.partial %}本报告沿用已保存的判定依据。{% else %}分析由 {{ writing.model }} 辅助撰写，未逐句人工复核。{% endif %}点击正文编号可查原文语境和署名来源。</p>
     <details><summary>原文与署名核验材料 · {{ appendix|length }} 条证据</summary>
     {% for row in appendix %}
     {% set details = row.details|default({}) %}

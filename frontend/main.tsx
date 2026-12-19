@@ -109,12 +109,16 @@ function App(){
    try{
      let t=job
      if(action==='create'){t=await request(api,values);open(t);return}
-     open(await request(api+'/'+t.id+'/'+action,action==='start'?limits:{}))
+     const result=await request(api+'/'+t.id+'/'+action,action==='start'?limits:{})
+     if(action==='partial-report')T(result)
+     else open(result)
    }catch(e:any){E(e.message)}finally{B(false)}
  }
  const count=values['scope.representative_ids']?.split(/[,，]/).filter(Boolean).length||Number(values['scope.representative_count'])
  const active=job?.status==='running'||job?.status==='pausing'
  const base='/files/'+job?.id+'/W-11/'
+ const canChoose=['paused','failed','interrupted','ready'].includes(job?.status)
+ const partialBase='/files/'+job?.id+'/W-11-partial/'
  const done=job?.status==='completed'
  const selection:any[]=Object.values(job?.selected||{})
  const selected=selection.flatMap(x=>x.selected)
@@ -206,10 +210,22 @@ function App(){
  </details>
  {done&&<details open><summary>最终声望等级 · 按入选关系统计</summary><article>{['S','A','B','C','U'].map(l=><div className="wide grade" key={l}>{l}<progress max={selected.length||1} value={selected.filter(r=>r.level===l).length}/>{selected.filter(r=>r.level===l).length}</div>)}<small className="wide">C 为指标线索，U 为待核。</small></article></details>}
  </section><aside><div className="head">累计用量</div><dl>{[['HTTP 请求','http_requests'],['模型调用','model_calls'],['Token','model_reported_tokens'],['费用（美元）','model_estimated_usd']].map(([name,key])=><React.Fragment key={key}><dt>{name}</dt><dd>{Number((job.budget.usage?.[key]||0).toFixed(4))}</dd></React.Fragment>)}</dl>
+ {canChoose&&<div className="resume-options">
+   <strong>选择下一步</strong>
+   <button className="primary" disabled={busy} onClick={()=>act('start')}><Play/>继续调查</button>
+   <small>从断点继续联网核查，沿用累计用量。可在下方调整预算。</small>
+   <button className="checkpoint-action" disabled={busy} onClick={()=>act('partial-report')}><FileText/>根据现有资料生成报告</button>
+   <small>{job.works.length?'仅汇总已保存的材料。':'选篇尚未完成，当前报告仅能展示调查范围。'}不联网、不调用模型，之后仍可继续调查。</small>
+ </div>}
+ {job.partial_available&&<div className="checkpoint-links" role="status">
+   <a target="_blank" rel="noreferrer" href={partialBase+'report.html'}>查看阶段报告 <ArrowUpRight/></a>
+   <a href={partialBase+'evidence-appendix.csv'} download><Download/>阶段证据 CSV</a>
+   <small>保留生成时的结果，继续调查后不会自动更新。</small>
+ </div>}
  {!done&&job.report_available&&!active&&<a target="_blank" href={base+'report.html'}>查看已有报告 <ArrowUpRight/></a>}
  {done?<><a className="primary" target="_blank" href={base+'report.html'}>查看完整报告 <ArrowUpRight/></a><a href={base+'evidence-appendix.csv'} download><Download/> 下载证据 CSV</a></>:active?<button disabled={busy||job.status==='pausing'} onClick={()=>act('pause')}><Pause/>请求暂停</button>:<>
  {form?.fields.filter(([k]:string[])=>k.startsWith('budget.')).map(([k,label]:string[])=>{const key=k.split('.')[1];return <label key={k}>{label}<input type="number" min="0" value={limits[key]??job.config.budget[key]} onChange={e=>L({...limits,[key]:e.target.value})}/></label>})}
- <button className="primary" disabled={busy} onClick={()=>act('start')}><Play/>{job.status==='created'?'联网启动调查':'继续调查'}</button></>}
+ {!canChoose&&<button className="primary" disabled={busy} onClick={()=>act('start')}><Play/>联网启动调查</button>}</>}
  <button onClick={reuse}><Plus/>复用表单设置</button>
  <details><summary>查看配置<ChevronRight/></summary><pre>{JSON.stringify(job.config,null,2)}</pre></details></aside></div>}
  </main></>

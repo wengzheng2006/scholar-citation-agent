@@ -59,10 +59,10 @@ def complete_positive(row):
             and all(row.get(field) for field in ("quote", "in_text_marker", "reference", "display_location")))
 
 
-def citing_evidence(work, names, papers, prominence, *, include_prominence=True):
+def citing_evidence(work, names, papers, prominence, *, include_prominence=True, records=None):
     from ..positive_discovery import discovery_records
 
-    records = discovery_records(work)
+    records = discovery_records(work) if records is None else discovery_records(work, records)
     metadata = {r["work_id"]: r for r in records}
     cases = optional_rows(prominence / "prominence-evidence.jsonl") if include_prominence else []
     reviews = ({r["candidate_id"]: r for name in (REVIEW_FILE, AUTO_REVIEW_FILE)

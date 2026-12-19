@@ -209,6 +209,21 @@ def start(name: str, limits: dict[str, str]):
     return snapshot(task)
 
 
+@app.post("/api/tasks/{name}/partial-report")
+def partial_report(name: str):
+    from .report.partial import generate
+
+    task = find_task(name)
+    with lock:
+        if snapshot(task)["status"] not in {"paused", "interrupted", "failed", "ready"}:
+            raise HTTPException(409, "请等待调查暂停后再生成阶段报告。")
+        try:
+            generate(task / "output")
+        except (OSError, KeyError, RuntimeError) as exc:
+            raise HTTPException(409, "现有材料无法生成阶段报告，请检查断点和证据文件。") from exc
+    return snapshot(task)
+
+
 @app.post("/api/tasks/{name}/pause")
 def pause(name: str):
     task = find_task(name)
@@ -228,7 +243,7 @@ def file(name: str, path: str):
                  and target.name.endswith((".xml.txt", ".html.txt")))
                 or (target.relative_to(root).parts[:-1] == ("prominence", "honor-web-pages")
                     and target.name.endswith(".html.txt")))) or
-            target.relative_to(root).parts[0] not in {"W-09", "W-11", "prominence", "call-budget.json"}):
+            target.relative_to(root).parts[0] not in {"W-09", "W-11", "W-11-partial", "prominence", "call-budget.json"}):
         raise HTTPException(404)
     if any(part.endswith("cache") for part in target.relative_to(root).parts) or any(
             term in target.name for term in ("ledger", "model-raw", "writing-raw")):

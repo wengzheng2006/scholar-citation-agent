@@ -376,12 +376,13 @@ def discovery_evidence(row):
             "evaluation_attribution": "CITING_PAPER" if "PRAISE" in auto["nature"] else None}
 
 
-def discovery_records(work):
+def discovery_records(work, records=None):
     directory = work / "discovery"
     path = directory / "evidence-table.jsonl"
-    if not path.is_file():
-        return []
-    records = read_jsonl(path)
+    if records is None:
+        if not path.is_file():
+            return []
+        records = read_jsonl(path)
     verified = set()
     for record in records:
         proof = record["evidence"]
@@ -547,9 +548,12 @@ def discover(args, *, budget=None, rules_path=None):
     output = args.output.resolve()
     selection = read_json(survey_work / "selection.json")
 
+    # Identify the active queue so an interrupted survey never mixes old batches.
+    checkpoint = {"phase": "screening"}
+
     def progress(message):
         temp = output / "progress.tmp"
-        write_json(temp, {"message": message})
+        write_json(temp, {"message": message, **checkpoint})
         temp.replace(output / "progress.json")
         print(message, flush=True)
 
@@ -657,6 +661,8 @@ def discover(args, *, budget=None, rules_path=None):
                       for key, (_, papers) in screen_inputs.items() for paper in papers}
     if screening_paused:
         write_jsonl(output / "fragment-screening-progress.jsonl", screening_rows.values())
+        checkpoint["screening_counts"] = screening_counts
+        progress("初筛尚未完成，已保存片段判定进度")
         reason = next(row["reason"] for row in verdicts.values() if row["verdict"] == "BUDGET_LIMIT")
         raise BudgetExceeded(f"引用片段初筛暂停，保留已核实的全文结果。{reason}")
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
@@ -768,6 +774,8 @@ def discover(args, *, budget=None, rules_path=None):
     batch_key = hashlib.sha256(repr((ranking_identity, queue_plan)).encode()).hexdigest()[:20]
     batches_dir = output / "batches"
     batches_dir.mkdir(exist_ok=True)
+    checkpoint.update(phase="batches", batch_key=batch_key, targets=targets, pool_sizes=pool_sizes)
+    progress("正在核查全文")
     history, cursors, stops = scan_batches(queue, targets, args.per_work, batches_dir / batch_key, inspect)
     results, acquisition, coverage = [], [], {}
     for key, batches in history.items():
@@ -873,6 +881,8 @@ def discover(args, *, budget=None, rules_path=None):
                                        "fragment_screen_seconds": round(screened_at - ranked_at, 3),
                                        "download_and_review_seconds": round(monotonic() - screened_at, 3),
                                        "discovery_seconds": round(monotonic() - started, 3)})
+    checkpoint = {"phase": "saved"}
+    progress("本轮检索记录已保存")
     for key, row in coverage.items():
         print(f"{key} · {row['citation_message']} · 取得全文 {row['fulltexts']} · 正向 {row['positive_papers']}/{row['target_positive_papers']} · {row['stop_reason']}", flush=True)
     if missing := {pid: label for pid, label in expected.items() if not any(

@@ -90,3 +90,10 @@ body:has(.reader[open]){overflow:hidden}
  .pick-jump:hover{background:#075f57}
  .picker .pick-selected{font-size:13px;padding:6px 0}
 }
+
+.resume-options{border-block:1px solid #d8e6e7;padding:16px 0;margin-bottom:16px}
+.resume-options button{width:100%;justify-content:center;margin:14px 0 4px}
+.resume-options .checkpoint-action{border:1px solid #148273;background:#f1faf7}
+.resume-options .checkpoint-action:hover{background:#def3ed}
+.checkpoint-links{background:#eff8f6;padding:10px 14px;border-radius:10px;margin:10px 0}
+.checkpoint-links a{padding:6px 0;justify-content:space-between}

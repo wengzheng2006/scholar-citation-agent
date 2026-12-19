@@ -57,7 +57,7 @@ def pending_context_works(work):
 
 
 def retry_message(works):
-    return f"有 {len(works)} 篇代表作的引用来源中断且尚未达标。继续任务将复用成功分页，补取缺失数据。"
+    return f"有 {len(works)} 篇代表作的引用来源中断且尚未达标。可继续调查补取缺页，或用现有资料生成阶段报告。"
 
 
 def archive_context_attempt(output):
