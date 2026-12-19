@@ -43,7 +43,7 @@ def archive_context_attempt(output):
     archive = Path(mkdtemp(prefix="attempt-", dir=history))
     for relative in ("pipeline.json", "call-budget.json", "W-09/discovery/context-sources.json",
                      "W-09/discovery/coverage.json", "W-09/discovery/fragment-screening.jsonl",
-                     "W-09/discovery/screened-queue.json",
+                     "W-09/discovery/screened-queue.json", "W-09/discovery/keyword-statistics.json",
                      "W-09/discovery/acquisition.json", "W-09/discovery/decisions.jsonl",
                      "W-09/discovery/evidence-table.jsonl",
                      "W-11/report.html", "W-11/coverage.json"):

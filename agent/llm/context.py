@@ -100,7 +100,7 @@ def estimate(usage):
 
 class CitationClassifier:
     def __init__(self, ledger, *, cache=None, post=None, prompt_path=PROMPT, input_validator=validate_input,
-                 decoder=validate, terminal_errors=(), budget=None, max_tokens=650):
+                 decoder=validate, terminal_errors=(), budget=None, max_tokens=650, max_attempts=3):
         self.ledger = ledger
         self.cache = cache
         self.post = post if post is not None else requests.post
@@ -116,6 +116,7 @@ class CitationClassifier:
         self.raw_responses = None
         self.budget = budget
         self.max_tokens = max_tokens
+        self.max_attempts = max_attempts
 
     def cached_response(self, request_hash, content=None):
         if self.cache is None:
@@ -174,7 +175,7 @@ class CitationClassifier:
             return self.decode_cached(cached, item, ledger)
         headers = {"Authorization": "Bearer " + get_api_key()}
         failure = None
-        for attempt in range(1, 4):
+        for attempt in range(1, self.max_attempts + 1):
             request = {**payload, "messages": list(payload["messages"])}
             if failure in {"INVALID_JSON", "QUOTE_NOT_EXACT_SUBSTRING", "SCHEMA_FIELDS", "INVALID_NATURE",
                            "INVALID_ATTRIBUTION", "INVALID_CONFIDENCE", "INVALID_NEXT_ACTION", "MISSING_REASON"}:
@@ -222,7 +223,7 @@ class CitationClassifier:
                 return result
             if not retryable:
                 break
-            if attempt < 3:
+            if attempt < self.max_attempts:
                 time.sleep(attempt)
         raise RuntimeError(failure or "CLASSIFICATION_FAILED")
 

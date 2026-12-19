@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlsplit
 from .llm.review_queue import POSITIVE
 
 
-REPRESENTATIVE_SELECTION_POLICY = "openalex-availability-date-v1"
+REPRESENTATIVE_SELECTION_POLICY = "openalex-topic-availability-date-v2"
 
 
 def validate_fields(obj, required, optional, label):
@@ -76,6 +76,9 @@ def validate_config(config):
         raise ValueError("重点问题应为文本")
     from .review_priority import effective_priority
     effective_priority(focus)
+    from .investigation_intent import normalize
+    if any(not normalize(word) for word in focus.get("research_directions", [])):
+        raise ValueError("请填写有效关键词")
     # Accept legacy task files without using their retired sort option.
     validate_fields(config.get("representative_rules", {}), (), ("sort_by",), "历史代表作规则")
     teacher, scope = config["teacher"], config["scope"]
@@ -288,7 +291,7 @@ def resolve_teacher(index, teacher):
     return {**teacher, "openalex_id": author_id, "index_name": profile["display_name"], "shared_dois": matches}
 
 
-def representatives(index, teacher, scope, *, focus=None):
+def representatives(index, teacher, scope, *, focus=None, analysis=None):
     from .batch_sources import FIELDS, ranked_candidates
 
     start, end = (date(scope["representative_years"][0], 1, 1).isoformat(),
@@ -306,12 +309,10 @@ def representatives(index, teacher, scope, *, focus=None):
             matching.append(work)
     ranked, _ = ranked_candidates(matching, "0000-12-31", set())
     # Keep the shared candidate order (availability, then publication date).
-    directions = (focus or {}).get("research_directions", [])
-    if directions:
-        def relevant(w):
-            text = (w["display_name"] + " " + abstract_excerpt(w)).casefold()
-            return any(term.casefold() in text for term in directions)
-        ranked.sort(key=lambda w: not relevant(w))
+    if not scope.get("representative_ids") and (focus or {}).get("research_directions"):
+        from .investigation_intent import interpret
+        from .topic_relevance import rank_representatives
+        rank_representatives(ranked, analysis or interpret(focus), abstract_excerpt)
     if ids := scope.get("representative_ids"):
         by_id = {wid.rsplit("/", 1)[-1]: work for work in ranked for wid in work["version_work_ids"]}
         if missing := set(ids) - by_id.keys():
@@ -351,6 +352,7 @@ def abstract_excerpt(work):
 def select_survey(config, output, *, budget=None, partial=False):
     from .batch_sources import ranked_candidates
     from .batch_w07 import write_jsonl
+    from .investigation_intent import prepare
     from .fetch import FetchClient
     from .smoke_w03 import write_json
     from .survey_sources import normalize_s2, s2_citing_pool, source_settings
@@ -362,7 +364,8 @@ def select_survey(config, output, *, budget=None, partial=False):
     teacher = resolve_teacher(index, config["teacher"])
     scope = config["scope"]
     sources = source_settings(config.get("sources"))
-    works = representatives(index, teacher, scope, focus=config.get("focus"))
+    analysis = prepare(output, config.get("focus", {}), budget)
+    works = representatives(index, teacher, scope, focus=config.get("focus"), analysis=analysis)
     if not works:
         raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
     pools, anchors, coverage = {}, [], {}
@@ -395,7 +398,8 @@ def select_survey(config, output, *, budget=None, partial=False):
             s2_edges.extend(scoped_edges)
         pools[key], _ = ranked_candidates(bounded, cutoff, set())
         coverage[key] = {"providers": providers, "eligible_after_deduplication": len(pools[key])}
-        anchors.append({"key": key, "publication_date": cutoff, "openalex_id": work["id"],
+        anchors.append({**{k: work[k] for k in ("topic_score", "topic_hits") if k in work},
+                        "key": key, "publication_date": cutoff, "openalex_id": work["id"],
                         "role": ("其他署名", "末位作者", "第一作者", "通讯作者")[work["teacher_role"]],
                         "indexed_citations": work["cited_by_count"], "anchor": anchor, "abstract_excerpt": abstract_excerpt(work),
                         "citation_snapshots": providers.get("openalex", {}).get("snapshots", [])})
@@ -407,7 +411,7 @@ def select_survey(config, output, *, budget=None, partial=False):
                                             for group in coverage.values()):
         raise ValueError("已选择的引用索引未提供可用结果，请检查 source-coverage.json 后用同一目录重试。")
     selection = {"teacher": teacher, "scope": scope, "representatives": anchors, "sources": sources,
-                 "mode": "directed", "focus": config.get("focus", {})}
+                 "mode": "directed", "focus": config.get("focus", {}), "keyword_analysis": analysis}
     if not scope.get("representative_ids"):
         selection["representative_selection_policy"] = REPRESENTATIVE_SELECTION_POLICY
     write_json(output / "selection.json", selection)

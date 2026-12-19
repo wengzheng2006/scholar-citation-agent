@@ -14,21 +14,22 @@ def effective_priority(focus):
     return [k for k in order if enabled[k]]
 
 
-def sort_reviews(rows, records, focus, levels):
+def sort_reviews(rows, records, focus, levels, hints):
     order = effective_priority(focus)
-    terms = {term.strip().casefold() for term in focus.get("research_directions", [])}
     preferred = focus.get("citation_types", [])
 
     def priority(row):
         work = row["work"]
         pid = work["id"].rstrip("/").rsplit("/", 1)[-1]
         evidence = records[row["anchor_key"], pid].get("evidence") or {}
-        text = (work["display_name"] + " " + row["fragment_quote"]).casefold()
+        reason = hints[pid]
+        row["ranking_reason"] = reason
         scores = {"prestige": levels[row["screening_level"]],
-                  "keywords": sum(term in text for term in terms),
+                  "keywords": reason["keyword_score"],
                   "citation_types": int(evidence.get("label") in preferred)}
         row["priority_scores"] = {k: scores[k] for k in order}
-        return (*(-scores[k] for k in order), bool(row.get("context_recovery")), row["discovery_rank"])
+        return (*(-scores[k] for k in order), bool(row.get("context_recovery")),
+                -reason["goal_strength"], row["discovery_rank"])
 
     rows.sort(key=priority)
     for position, row in enumerate(rows, 1):

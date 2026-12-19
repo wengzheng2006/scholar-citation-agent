@@ -33,7 +33,7 @@ from .representatives_w06 import doi_value, norm_title
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "directed-review-v9-priority"
+DISCOVERY_POLICY = "directed-review-v10-topic"
 PROBES_PER_WORK = 3
 PROBES_TOTAL = 5
 SIGNALS = {
@@ -192,20 +192,28 @@ def screened_candidates(ranking, verdicts):
                    "fragment_quote": record["fragments"][trigger["named_in"][0]]}
 
 
-def review_queue(ranked, records, focus):
+def review_queue(ranked, records, focus, *, analysis=None, aliases=None, statistics=None):
     """Only an entirely context-free pool may bypass the fragment gate."""
+    from .investigation_intent import interpret
+    from .survey import abstract_excerpt
+    from .topic_relevance import pool_topics
+
+    analysis = analysis or interpret(focus)
     queue = {}
     probes = {}
     for key, rows in ranked.items():
+        stats, hints = pool_topics(rows, records, analysis, (aliases or {}).get(key, []), abstract_excerpt)
+        if statistics is not None:
+            statistics[key] = stats
         queue[key] = list(screened_candidates(rows, records))
         if rows and all(records[key, short_id(r["work"]["id"])]["verdict"] == "NO_CONTEXT" for r in rows):
             candidates = [{**r, "fragment_quote": "", "screening_route": NO_CONTEXT_FULLTEXT}
                           for r in rows if r["work"].get("oa_hint")
                           or (r["work"].get("has_content") or {}).get("grobid_xml")]
-            sort_reviews(candidates, records, focus, LEVEL_PRIORITY)
+            sort_reviews(candidates, records, focus, LEVEL_PRIORITY, hints)
             probes[key] = candidates[:PROBES_PER_WORK]
         else:
-            sort_reviews(queue[key], records, focus, LEVEL_PRIORITY)
+            sort_reviews(queue[key], records, focus, LEVEL_PRIORITY, hints)
     # Allocate the shared allowance round-robin across representative works.
     remaining = PROBES_TOTAL
     for group in zip_longest(*probes.values()):
@@ -561,11 +569,16 @@ def discover(args, *, budget=None, rules_path=None):
         reason = next(row["reason"] for row in verdicts.values() if row["verdict"] == "BUDGET_LIMIT")
         raise BudgetExceeded(f"引用片段初筛暂停，保留已核实的全文结果。{reason}")
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
-    queue = review_queue(ranked, screening_rows, preferences)
+    statistics = {}
+    queue = review_queue(ranked, screening_rows, preferences, analysis=selection.get("keyword_analysis"),
+                         aliases={k: rep["anchor"].get("aliases", []) for k, rep in reps.items()},
+                         statistics=statistics)
+    write_json(output / "keyword-statistics.json", statistics)
     order = effective_priority(preferences)
     write_json(output / "screened-queue.json", {key: [
         {"paper_id": short_id(row["work"]["id"]), "level": row["screening_level"],
           "discovery_rank": row["discovery_rank"], "priority_scores": row["priority_scores"],
+          "title": row["work"]["display_name"], "ranking_reason": row["ranking_reason"],
           "screening_route": row.get("screening_route") or (
               "CONTEXT_RECOVERY" if row.get("context_recovery") else "FRAGMENT_POSITIVE"),
           "fragment_quote": row.get("fragment_quote"), "context_recovery": row.get("context_recovery")}

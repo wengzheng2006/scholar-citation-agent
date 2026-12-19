@@ -13,3 +13,14 @@
 .priority .restore{margin:6px 0 -6px auto}
 .priority .fillFirst{color:#905107;padding-left:0;text-align:left}
 @media(max-width:540px){.priority{padding:12px}.priority li{gap:5px;padding:8px 5px}.priority li button{padding:6px}.priorityTitle small{font-size:12px}}
+
+.useChoices{display:flex;flex-wrap:wrap;gap:10px 20px;border:0;margin:0;padding:0;min-width:0}
+.useChoices legend{padding:0;margin-bottom:8px;font-size:14px}
+.useChoices label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.useChoices input{margin:0;width:17px;height:17px;accent-color:#08776b}
+.intent{margin:12px 24px 20px;padding:16px;background:#f4faf9;border-radius:10px;overflow-wrap:anywhere}
+.intent details{margin:12px 0;background:transparent;box-shadow:none}
+.intent summary,.intent p{padding:8px 12px;font-size:14px;margin:0}
+.concepts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:9px}
+.concepts button,.concepts span{padding:4px 10px;border-radius:7px;background:#e2f2ef;color:#165f59;overflow-wrap:anywhere;font-size:13px}
+.concepts button:hover{background:#c7e7e1}

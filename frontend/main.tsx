@@ -51,6 +51,24 @@ async function request(url:string, body?:any){
  if(!r.ok) throw Error(data.detail)
  return data
 }
+const uses:Record<string,string>={ADOPT:'方法采用',EXTEND:'方法扩展',PRAISE:'正向评价',RESOURCE_REUSE:'资源复用',IMPLEMENTED_INSPIRATION:'受启发并实现'}
+function splitTerms(value:string){
+ return (value||'').split(/[,，]/).map(t=>t.trim()).filter(Boolean)
+}
+function IntentSummary({analysis:a}:{analysis:any}){
+ if(!a?.goal||(!a.goal.question&&!a.groups.length))return null
+ return <div className="intent">
+   <div className="priorityTitle">调查目标 · {a.goal.label}<small>{a.fallback?'模型解析未成功，已使用本地规则':a.source==='model'?'模型解析':'本地规则'}</small></div>
+   {['CORE','GENERAL'].map(category=>{
+     const groups=a.groups.filter((g:any)=>g.category===category)
+     return groups.length>0&&<div className="concepts" key={category}><b>{category==='CORE'?'核心':'通用'}</b>
+       {groups.map((g:any)=><span key={g.originals[0]}>{g.originals.join(' / ')}</span>)}</div>
+   })}
+   {a.groups.length>0&&<details><summary>查看分类依据与别名 <ChevronRight/></summary>
+     {a.groups.map((g:any)=><p key={g.originals[0]}>{g.terms.join(' / ')}<small>{g.reason}</small></p>)}</details>}
+   <small>调查目标仅在优先级条件相同时辅助排序。引用用途以全文核查为准。</small>
+ </div>
+}
 function App(){
  const [form,F]=useState<any>(),[values,V]=useState<Record<string,string>>({}),[page,P]=useState('new'),[jobs,J]=useState<any[]>([]),[job,T]=useState<any>(),[error,E]=useState(''),[busy,B]=useState(false),[limits,L]=useState<Record<string,string>>({})
  const [proofs,Proofs]=useState<Record<string,any>>({})
@@ -113,6 +131,19 @@ function App(){
  <section>{titles.map((title,i)=><details key={title} open={i<2||i===4}>
  <summary><em>0{i+1}</em>{title}<small>{i===4?'可选':i===3?'USD '+values['budget.max_model_estimated_usd']:''}</small><ChevronRight/></summary>
  <article>{form.fields.filter(([k]:string[])=>sections[i].includes(k.split(".")[0])).map(([key,label,kind]:string[])=>{
+ if(key==='focus.citation_types'){
+   const selected=splitTerms(values[key])
+   return <fieldset className="wide useChoices" key={key}><legend>关注引用类型</legend>
+   {Object.entries(uses).map(([code,name],index)=><label key={code}>
+   <input type="checkbox" id={index===0?key:undefined} checked={selected.includes(code)}
+     onChange={e=>V({...values,[key]:(e.target.checked?[...selected,code]:selected.filter(v=>v!==code)).join(', ')})}/>{name}</label>)}</fieldset>
+ }
+ if(key==='focus.research_directions')return <div key={key} className="wide">
+   <label>关注关键词<input id={key} value={values[key]} placeholder="例如 ASR, speech corpus, LLM" onChange={e=>V({...values,[key]:e.target.value})}/></label>
+   <small>用逗号分隔。启动后系统结合重点问题自动分类并识别别名，最多额外调用一次模型。</small>
+   <div className="concepts">{splitTerms(values[key]).map((term,i)=><button key={i} type="button" aria-label={'移除'+term}
+     onClick={()=>V({...values,[key]:splitTerms(values[key]).filter((_,j)=>j!==i).join(', ')})}>{term} ×</button>)}</div>
+ </div>
  if(key==='focus.priority')return <PriorityEditor key={key} values={values} change={order=>V({...values,[key]:order.join(', ')})}/>
  const props={id:key,value:values[key],onChange:(e:any)=>V({...values,[key]:e.target.value})}
  return <label key={key} className={kind==='list'||key==='focus.question'?'wide':''}>{label}
@@ -125,6 +156,7 @@ function App(){
  {page==='detail'&&job&&<div className="grid"><section>
  <details open><summary><i/>{labels[job.status]}<ChevronRight/></summary>
  <div className="steps">{stages.map((s,i)=><span key={s} className={job.status==='paused'&&job.stage==='discovery'&&i===1?'now':job.completed.length>i?'ok':i===job.completed.length?'now':''}>{job.completed.length>i?<Check/>:i+1} {s}</span>)}</div>
+ <IntentSummary analysis={job.keyword_analysis}/>
  {job.progress?.message&&<p className="note">{job.progress.message}</p>}
  {job.message&&<p role="alert">{job.message}</p>}
  {!job.works.length&&<p className="note">{active?'正在核对学者与论文索引，请稍候。':'启动后将联网核对学者身份并选择代表作。'}</p>}
@@ -133,6 +165,7 @@ function App(){
  return <div className="work" key={w.key}><b>{w.publication_date.slice(0,4)} · {w.role}</b><h3>{w.anchor.title}</h3>
  {job.contexts?.[w.key]&&<small>语境索引 {job.contexts[w.key].retrieved} 条 {job.contexts[w.key].status!=="COMPLETE"&&" · 来源覆盖不完整"}</small>}
  {c&&<><progress value={s?s.selected.length:c.positive_papers} max={c.target_positive_papers}/><p>初筛通过 {c.fragment_screening.FRAGMENT_POSITIVE||0}　取得全文 {c.fulltexts}　确认正向 {c.positive_papers} / {c.target_positive_papers}</p>
+ {c.priority_labels&&<small>实际核查顺序为 {c.priority_labels.join(' → ')}</small>}
  {c.no_context_fulltext&&<small>无片段全文探查 {c.no_context_fulltext.checked} 篇，确认正向 {c.no_context_fulltext.positive} 篇</small>}
  {c.stop_reason==='FULLTEXT_PROBE_LIMIT'&&<small>无片段全文探查已结束，距目标还差 {c.target_positive_papers-c.positive_papers} 篇。</small>}
  {c.stop_reason==='CONTEXT_SOURCE_UNAVAILABLE'&&<small>引用语境来源暂时不可用，可继续调查。</small>}

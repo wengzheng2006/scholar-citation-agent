@@ -72,6 +72,12 @@
   <section id="overview">
     <h2>摘要</h2>
     {% if survey.focus %}<p>重点调查 {{ survey.focus.research_directions|default([])|join("、") }} {{ survey.focus.citation_types|default([])|join("、") }} {{ survey.focus.question }}</p>{% endif %}
+    {% if survey.keyword_analysis and (survey.keyword_analysis.groups or survey.keyword_analysis.goal.question) %}
+    <details><summary>调查目标与关键词 · {{ survey.keyword_analysis.goal.label }}</summary>
+    <p>按{% if survey.keyword_analysis.source == "model" %}模型解析{% else %}本地规则{% endif %}生成，供排序参考。{% if survey.keyword_analysis.fallback %}模型解析未成功，已回退。{% endif %}</p>
+    <ul>{% for group in survey.keyword_analysis.groups %}<li>{{ "核心" if group.category == "CORE" else "通用" }} · {{ group.terms | join(" / ") }} — {{ group.reason }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
     <div class="lead">
       {% if writing.lead %}<p><strong>{{ writing.lead.text.rstrip("。") }}</strong>{% for ref in writing.lead.refs %}{{ cite(writing.evidence_ids[ref]) }}{% endfor %}。</p>{% endif %}
       {% if writing.overview %}
@@ -84,7 +90,7 @@
 
   <section id="selection">
     <h2>代表作筛选与调查边界</h2>
-    <p>{% if survey.focus and survey.focus.research_directions and not survey.scope.representative_ids %}优先匹配题名及摘要中的关注词。{% endif %}代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% elif survey.representative_selection_policy == "openalex-availability-date-v1" %}按公开全文线索和发表日期（由新到旧）选择。署名角色和被引数仅供参考。{% elif survey.representative_selection_policy == "openalex-leadership-tier-v1" %}OpenAlex 标为通讯作者、第一作者或末位作者的作品同列优先组。组内按被引数降序，同分时参考公开全文线索。表中保留索引署名，原文核实的通讯作者另附证据。{% else %}按 OpenAlex 被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
+    <p>{% if survey.focus and survey.focus.research_directions and not survey.scope.representative_ids %}优先匹配题名及摘要中的关注词。{% endif %}代表作出版年份限定为 {{ survey.scope.representative_years[0] }}{% if survey.scope.representative_years[1] != survey.scope.representative_years[0] %} 至 {{ survey.scope.representative_years[1] }}{% endif %} 年。{% if survey.scope.representative_ids %}本次按调查配置指定作品，依据 OpenAlex 核对作者署名和出版年份。{% elif survey.representative_selection_policy == "openalex-topic-availability-date-v2" %}按主题相关性、公开全文线索和发表日期（由新到旧）选择。{% elif survey.representative_selection_policy == "openalex-availability-date-v1" %}按公开全文线索和发表日期（由新到旧）选择。署名角色和被引数仅供参考。{% elif survey.representative_selection_policy == "openalex-leadership-tier-v1" %}OpenAlex 标为通讯作者、第一作者或末位作者的作品同列优先组。组内按被引数降序，同分时参考公开全文线索。表中保留索引署名，原文核实的通讯作者另附证据。{% else %}按 OpenAlex 被引数排序，同分时参考公开全文线索。署名角色和被引数沿用本次索引快照。{% endif %}</p>
     <p>后续论文须晚于对应原作，{% if survey.scope.citing_from %}出版日期在 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }} 之间{% else %}出版日期截至 {{ survey.scope.citing_to }}{% endif %}。按可识别的论文标识和版本合并独立支持篇数。</p>
     <div class="scroll"><table>
       <thead><tr><th class="paper-title">代表作</th><th>年份</th><th>索引作者角色</th><th>索引被引数</th><th>入选数</th><th>配额空缺</th></tr></thead>
@@ -173,6 +179,16 @@
     <p>{% if representatives[0].discovery.priority_labels is defined %}核查优先级为 {{ representatives[0].discovery.priority_labels | join(" → ") }}。作者声望采用暂定档位。{% else %}按 S、A、B、C、U 暂定档位分批核查，同档优先处理相关论文。{% endif %}最终等级以声望核验为准。<a href="positive-selection.json">最终入选清单</a></p>
     <ul>{% for work in representatives %}{% set progress = work.discovery %}
       <li>《{{ work.title }}》核查 {{ progress.batches }} 批，确认 {{ progress.total_positive_papers }}/{{ progress.target_positive_papers }} 篇。{% if progress.stop_reason == "CANDIDATES_EXHAUSTED" and progress.fragment_screening is defined and not progress.backfill %}已查完通过初筛的候选{% else %}{{ {"QUOTA_REACHED": "达到配额", "CANDIDATES_EXHAUSTED": "已查完候选", "BUDGET_LIMIT": "达到调用预算", "BACKFILL_LIMIT": "达到回补上限", "FULLTEXT_PROBE_LIMIT": "本轮无片段全文探查结束", "CONTEXT_SOURCE_UNAVAILABLE": "引用语境来源暂时不可用，待续查"}[progress.stop_reason] }}{% endif %}。
+      {% if work.queue_preview %}
+      <details><summary>核查队列前五名及排序依据</summary>
+      <p>以下是初筛后的候选顺序。实际核查数量受配额和预算限制。</p>
+      <ol>{% for row in work.queue_preview %}{% set reason = row.ranking_reason %}
+        <li>{{ row.title }} · 暂定 {{ row.level }} 档 · 主题分 {{ reason.keyword_score | round(2) }}
+        {% if reason.screening_label %} · 初筛 {{ nature_labels.get(reason.screening_label, reason.screening_label) }}{% endif %}
+        {% for hit in reason.keyword_hits %}<br>{{ hit.concept }}（{% for loc in hit.locations %}{{ loc | replace("fragment:", "片段 ") | replace("title", "标题") | replace("abstract", "摘要") }}{% if not loop.last %}、{% endif %}{% endfor %}）{% endfor %}
+        {% if reason.method_fragments %}<br>方法线索见片段 {{ reason.method_fragments | join("、") }}{% endif %}</li>
+      {% endfor %}</ol></details>
+      {% endif %}
       {% if progress.backfill %}<span class="small">回补核查 {{ progress.backfill.papers_selected }}/{{ progress.backfill.limit }} 篇，取得全文 {{ progress.backfill.fulltexts }} 篇，新增正向 {{ progress.backfill.positive_papers }} 篇。<a href="../W-09/discovery/backfill-queue.json">回补顺序</a></span>{% endif %}
       {% if progress.by_level %}<span class="small">{% for level in ("S", "A", "B", "C", "U") %}{{ level }} {{ progress.by_level[level].checked }}/{{ progress.by_level[level].candidates }}{% if not loop.last %} · {% endif %}{% endfor %}（已查／候选）</span>{% endif %}</li>
     {% endfor %}</ul>

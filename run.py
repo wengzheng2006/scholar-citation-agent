@@ -111,8 +111,9 @@ def pipeline(args):
         for stage, policy in policies.items():
             if stage in done and state["evidence_policies"].get(stage) != policy:
                 if stage == "discovery":
-                    # A v8 run with a missing source will rebuild discovery below.
-                    if retry_context and state["evidence_policies"].get(stage) == ["directed-review-v8", *policy[1:]]:
+                    # These retries rebuild discovery from the original, frozen selection.
+                    if retry_context and any(state["evidence_policies"].get(stage) == [old, *policy[1:]]
+                                             for old in ("directed-review-v8", "directed-review-v9-priority")):
                         continue
                     raise ValueError("检索策略或名册已变更，请使用新目录，避免复用过期批次。")
                 del done[done.index(stage):]

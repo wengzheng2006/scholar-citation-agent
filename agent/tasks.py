@@ -150,6 +150,7 @@ def status(task):
             current, stage, message = "paused", "discovery", retry_message(pending)
     progress = read("W-09/discovery/progress.json") if stage == "discovery" else {}
     return {"progress": progress, "id": task.name, "status": current, "stage": stage, "message": message,
+            "keyword_analysis": read("W-09/keyword-analysis.json"),
             "report_available": (root / "W-11/report.html").is_file(),
             "completed": state.get("completed", []), "budget": read("call-budget.json"),
             "works": read("W-09/selection.json").get("representatives", []),
@@ -172,7 +173,10 @@ def command(argv):
             if v:
                 values[name] = "" if v == "-" else v
         task = create(values)
-        order = effective_priority(load(task / "config.json").get("focus", {}))
+        focus = load(task / "config.json").get("focus", {})
+        if focus.get("question") or focus.get("research_directions"):
+            print("启动后系统将自动解析调查目标和关键词，最多额外调用一次模型。")
+        order = effective_priority(focus)
         print("实际核查顺序", " → ".join(LABELS[k] for k in order))
         for k in ("keywords", "citation_types"):
             if k not in order:

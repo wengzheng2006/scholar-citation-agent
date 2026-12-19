@@ -183,6 +183,12 @@ def build(work, destination, *, budget=None):
     if final:
         summary["positive_selection"] = final
     summary["published_citation_records"] = len(published)
+    summary["keyword_analysis"] = selection.get("keyword_analysis", {})
+    queue_path = discovery / "screened-queue.json"
+    if summary["keyword_analysis"].get("groups") and queue_path.is_file():
+        queues = read_json(queue_path)
+        for rep in representatives:
+            rep["queue_preview"] = [row for row in queues.get(rep["key"], [])[:5] if row.get("ranking_reason")]
     summary["focus"] = {k: v for k, v in selection.get("focus", {}).items() if k != "priority"}
     writing = synthesize(destination, representatives, published, budget, summary["focus"])
     for rep in representatives:
