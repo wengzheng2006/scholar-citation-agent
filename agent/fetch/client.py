@@ -26,6 +26,13 @@ _RETRYABLE = {408, 429, 500, 502, 503, 504}
 _PUBLIC_HEADERS = {"content-type", "content-length", "etag", "last-modified"}
 
 
+@dataclass
+class RequestAllowance:
+    """Per-paper network limit shared by all fallback routes, redirects and attempts."""
+    limit: int
+    used: int = 0
+
+
 @dataclass(frozen=True)
 class FetchResponse:
     status: int
@@ -135,7 +142,7 @@ class FetchClient:
             )""")
 
     def get(self, url: str, *, headers: dict[str, str] | None = None, cache: bool = True,
-            validate_url=None, max_bytes=None, deadline=None) -> FetchResponse:
+            validate_url=None, max_bytes=None, deadline=None, allowance: RequestAllowance | None = None) -> FetchResponse:
         _, host, _ = _origin(url)
         request_id = uuid.uuid4().hex
         request_headers = {"user-agent": "scholar-citation-agent/1.0"}
@@ -155,7 +162,7 @@ class FetchClient:
         for hop in range(6):
             if validate_url:
                 validate_url(url)
-            result = self._get_hop(request_id, url, host, request_headers, hop, max_bytes, deadline)
+            result = self._get_hop(request_id, url, host, request_headers, hop, max_bytes, deadline, allowance)
             if isinstance(result, tuple):
                 response, permits_cache = result
                 break
@@ -251,8 +258,11 @@ class FetchClient:
 
     def _get_hop(
         self, request_id: str, url: str, host: str, headers: dict[str, str], hop: int, max_bytes=None, deadline=None,
+        allowance: RequestAllowance | None = None,
     ) -> str | tuple[FetchResponse, bool]:
         for attempt in range(1, self._max_attempts + 1):
+            if allowance is not None and allowance.used >= allowance.limit:
+                raise FetchError(url, "PAPER_REQUEST_LIMIT")
             try:
                 self._pace(host, deadline)
             except FetchError as error:
@@ -260,6 +270,8 @@ class FetchClient:
                 raise FetchError(url, error.reason) from None
             if self._budget is not None:
                 self._budget.before_http(host)
+            if allowance is not None:
+                allowance.used += 1
             started = time.monotonic()
             status, wait_hint = None, 0.0
             try:
@@ -286,7 +298,7 @@ class FetchClient:
                 return response, permits_cache
 
             delay = max(wait_hint, self._backoff * (2 ** (attempt - 1)))
-            retry = retryable and attempt < self._max_attempts and delay <= self._max_retry_wait
+            retry = allowance is None and retryable and attempt < self._max_attempts and delay <= self._max_retry_wait
             if retryable and (retry or wait_hint):
                 with self._lock:
                     self._next_start[host] = max(self._next_start[host], time.monotonic() + delay)

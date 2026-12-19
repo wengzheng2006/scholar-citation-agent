@@ -6,7 +6,7 @@ import os
 import time
 import uuid
 
-from .client import FetchClient, FetchError, request_key
+from .client import FetchClient, FetchError, RequestAllowance, request_key
 
 
 def seconds(name, default):
@@ -17,12 +17,16 @@ def seconds(name, default):
 
 
 class PaperFetch:
-    def __init__(self, client, work, order, *, key="", family=None, structured=False):
+    def __init__(self, client, work, order, *, key="", family=None, structured=False, supplement=False):
         self.client = client
         self.started = time.monotonic()
         self.limit = seconds("SCHOLAR_PAPER_TIMEOUT", 45)
-        self.deadline = self.started + self.limit
         self.source_limit = seconds("SCHOLAR_SOURCE_TIMEOUT", 15)
+        self.allowance = None
+        if supplement:
+            self.limit = min(self.limit, 12)
+            self.allowance = RequestAllowance(2)
+        self.deadline = self.started + self.limit
         self.shared = client._shared if isinstance(client, FetchClient) else None
         # A changed permission set or API identity must not reuse a prior grant.
         scope = [work["id"], work["display_name"], sorted(order) if order is not None else None,
@@ -40,7 +44,13 @@ class PaperFetch:
             self.expired = True
             raise FetchError(url, "PAPER_TIMEOUT")
         if isinstance(self.client, FetchClient):
-            kwargs["deadline"] = min(self.deadline, now + self.source_limit)
+            source_limit = self.source_limit
+            if self.allowance is not None:
+                # Reserve half for fallback. The last route can use all remaining time.
+                if not self.allowance.used:
+                    source_limit = min(source_limit, self.limit / 2)
+                kwargs["allowance"] = self.allowance
+            kwargs["deadline"] = min(self.deadline, now + source_limit)
         try:
             response = self.client.get(url, **kwargs)
         except FetchError as exc:
@@ -56,6 +66,8 @@ class PaperFetch:
         return response
 
     def finish(self, result, cached=None):
+        if self.allowance is not None:
+            result["supplement_requests"] = self.allowance.used
         result["download_seconds"] = round(time.monotonic() - self.started, 3)
         if result.get("status") == "FULLTEXT":
             if cached:

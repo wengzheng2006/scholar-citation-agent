@@ -124,7 +124,7 @@ def structured_routes(client, work, order, key, attempts):
 
 
 def acquire(client, row, output, order, anchor, key):
-    fetch = PaperFetch(client, row["work"], order, key=key, structured=True)
+    fetch = PaperFetch(client, row["work"], order, key=key, structured=True, supplement=bool(row.get("supplement")))
     cached = fetch.preferred()
     if cached:
         if cached[0] in FORMATS.values():

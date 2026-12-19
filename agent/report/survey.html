@@ -118,7 +118,7 @@
     <p><strong>筛选过滤</strong>　{% if survey.sources %}使用 {{ survey.sources.citation_indexes|join("、") }} 引用索引。{% endif %}后续论文须晚于原作，{% if survey.scope.citing_from %}检索区间为 {{ survey.scope.citing_from }} 至 {{ survey.scope.citing_to }}{% else %}检索截至 {{ survey.scope.citing_to }}{% endif %}。先筛查引用片段，再核对全文中的引文、位置与参考条目。仅背景提及、基线比较、归属不明或无法核实的记录不计入正向结果。{% if representatives and representatives[0].discovery %}按{{ representatives[0].discovery.priority_labels|default(["作者声望"])|join(" → ") }}优先核查，入选时按最终核验等级排序，按论文合并重复证据。{% endif %}</p>
     <p><strong>适用条件</strong>　评价归于署名论文，不能据此推断某位作者的个人观点。仅复用资源不等于采用原方法。定向检索受配额、预算和可用正文限制，结果不用于估计总体比例。</p>
     {% if survey.discovery %}
-    {% set stops = {"QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到回补上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"语境来源不可用"} %}
+    {% set stops = {"QUOTA_REACHED":"达到配额","CANDIDATES_EXHAUSTED":"候选查完","BUDGET_LIMIT":"预算用尽","BACKFILL_LIMIT":"达到补查上限","FULLTEXT_PROBE_LIMIT":"达到探查上限","CONTEXT_SOURCE_UNAVAILABLE":"语境来源不可用"} %}
     <div class="scroll"><table>
       <thead><tr><th>代表作</th><th>候选</th><th>初筛正向</th><th>送核</th><th>取得全文</th><th>定位</th><th>确认正向</th><th>入选 / 目标</th><th>缺口</th><th>停止原因</th></tr></thead>
       <tbody>{% for work in representatives %}
@@ -128,6 +128,12 @@
         <td>{{ work.articles|length }} / {{ quota.target|default("—") }}</td><td>{{ quota.shortfall|default("—") }}</td><td>{{ stops.get(d.stop_reason, d.stop_reason|default("—")) }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
+    {% for work in representatives if work.discovery.supplement is defined %}
+      {% set extra = work.discovery.supplement %}
+      {% if extra.checked %}
+      <p class="small"><strong>{{ label(work) }} · 配额补查</strong>　核查 {{ extra.checked }} 篇（语境不足 {{ extra.by_verdict.get("NEEDS_MORE_CONTEXT", 0) }}，无片段 {{ extra.by_verdict.get("NO_CONTEXT", 0) }}，相关背景 {{ extra.by_verdict.get("BACKGROUND_ONLY", 0) }}），取得全文 {{ extra.fulltexts }} 篇，定位 {{ extra.located }} 篇，新增正向 {{ extra.positive }} 篇。正文请求 {{ extra.http_requests }} 次，补查用时 {{ extra.seconds }} 秒。</p>
+      {% endif %}
+    {% endfor %}
     {% endif %}
     <p>跨代表作去重后共确认 {{ survey.distinct_positive_papers }} 篇正向论文{% if survey.positive_papers_with_teacher %}，其中 {{ survey.positive_papers_with_teacher }} 篇由{{ survey.teacher.name }}共同署名{% endif %}。正文仅列配额内入选论文。</p>
     <p><strong>未知事项</strong>　未核查的候选、缺失正文或无法定位的引文，其引用性质仍未知。未列学者姓名表示尚无足够的身份与荣誉证据。{% if survey.discovery %}{% for work in representatives %}{% set d = work.discovery %}{% if d.papers_selected is defined and d.fulltexts is defined and d.located is defined and d.papers_selected > d.located %}{{ label(work) }} 送核论文中，{{ d.papers_selected - d.fulltexts }} 篇未取得全文，{{ d.fulltexts - d.located }} 篇取得全文但未定位。{% endif %}{% endfor %}{% endif %}{% if survey.prominence and survey.prominence.automatic_results_pending_revalidation %}历史自动荣誉记录需要重新核验。{% endif %}{% if writing.rejected_sentences %}部分分析未生成，已保留原判定依据。{% endif %}</p>

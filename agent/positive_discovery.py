@@ -34,7 +34,11 @@ from .representatives_w06 import doi_value, norm_title
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "directed-review-v10-topic"
+DISCOVERY_POLICY = "directed-review-v11-supplement"
+SUPPLEMENT_PER_WORK = 3
+SUPPLEMENT_TOTAL = 5
+SUPPLEMENT_ROUTES = {"NEEDS_MORE_CONTEXT": "UNCERTAIN_FULLTEXT",
+                     "NO_CONTEXT": NO_CONTEXT_FULLTEXT, "BACKGROUND_ONLY": "BACKGROUND_FULLTEXT"}
 PROBES_PER_WORK = 3
 PROBES_TOTAL = 5
 SIGNALS = {
@@ -193,8 +197,53 @@ def screened_candidates(ranking, verdicts):
                    "fragment_quote": record["fragments"][trigger["named_in"][0]]}
 
 
+def supplemental_candidates(rows, records, hints, focus):
+    """Use only local index signals to propose additional checks, never to grant evidence."""
+    groups = {kind: [] for kind in SUPPLEMENT_ROUTES}
+    for row in rows:
+        work = row["work"]
+        pid = short_id(work["id"])
+        record = records[row["anchor_key"], pid]
+        kind = record["verdict"]
+        if kind not in groups or recovery_trigger(record):
+            continue
+        if not (work.get("oa_hint") or (work.get("has_content") or {}).get("grobid_xml")):
+            continue
+        related = row.get("title_overlap", 0) >= 2 or any(
+            hit["category"] == "CORE" for hit in hints[pid]["keyword_hits"])
+        quote = ""
+        if kind == "NO_CONTEXT":
+            if not related:
+                continue
+        else:
+            # Prefer an intact sentence. Preserve the original fragment verbatim for source matching.
+            damage = record.get("reference_hints", {}).get("damage", {})
+            status = "UNCERTAIN" if kind == "NEEDS_MORE_CONTEXT" else "BACKGROUND"
+            options = []
+            for ref, text in record.get("fragments", {}).items():
+                if (ref in damage or len(compact(text)) < 12
+                        or record.get("fragment_statuses", {}).get(ref) != status):
+                    continue
+                signals = keyword_hits(text)
+                action = bool(SUBSTANTIVE.intersection(signals) or IMPLEMENTATION_CUE.search(text))
+                if kind == "BACKGROUND_ONLY" and not (related and action):
+                    continue
+                if related or action:
+                    options.append((action, signal_score(signals), text))
+            if not options:
+                continue
+            quote = max(options)[2]
+        groups[kind].append({**row, "fragment_quote": quote, "supplement": kind,
+                             "screening_route": SUPPLEMENT_ROUTES[kind]})
+    ordered = []
+    for candidates in groups.values():
+        sort_reviews(candidates, records, focus, LEVEL_PRIORITY, hints)
+        ordered.extend(candidates)
+    return ordered
+
+
 def review_queue(ranked, records, focus, *, analysis=None, aliases=None, statistics=None):
-    """Only an entirely context-free pool may bypass the fragment gate."""
+    """Append a bounded fallback after normal checks. Preserve the all-missing probe policy."""
     from .investigation_intent import interpret
     from .survey import abstract_excerpt
 
@@ -214,6 +263,9 @@ def review_queue(ranked, records, focus, *, analysis=None, aliases=None, statist
             probes[key] = candidates[:PROBES_PER_WORK]
         else:
             sort_reviews(queue[key], records, focus, LEVEL_PRIORITY, hints)
+            for row in supplemental_candidates(rows, records, hints, focus):
+                row["discovery_rank"] = len(queue[key]) + 1
+                queue[key].append(row)
     # Allocate the shared allowance round-robin across representative works.
     remaining = PROBES_TOTAL
     for group in zip_longest(*probes.values()):
@@ -383,7 +435,11 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
     cursors = dict.fromkeys(ranked, 0)
     positive = {key: set() for key in ranked}
     stops, budget_stop = {}, False
+    extra = Counter()
     while len(stops) < len(ranked):
+        # Finish the primary queues first, including any pending budget checkpoint.
+        primary = any(k not in stops and cursors[k] < len(rows)
+                      and not rows[cursors[k]].get("supplement") for k, rows in ranked.items())
         for key, ranking in ranked.items():
             if key in stops:
                 continue
@@ -393,11 +449,19 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
             elif start >= len(ranking):
                 stops[key] = "CANDIDATES_EXHAUSTED"
             else:
+                supplement = ranking[start].get("supplement")
+                if supplement:
+                    if primary:
+                        continue
+                    if extra[key] >= SUPPLEMENT_PER_WORK or sum(extra.values()) >= SUPPLEMENT_TOTAL:
+                        stops[key] = "BACKFILL_LIMIT"
+                        continue
                 level = ranking[start]["screening_level"]
                 batch = []
                 remaining = targets[key] - len(positive[key])
-                for row in ranking[start:start + min(batch_size, 3, remaining)]:
-                    if (row["screening_level"] != level or
+                size = 1 if supplement else min(batch_size, 3, remaining)
+                for row in ranking[start:start + size]:
+                    if (row["screening_level"] != level or row.get("supplement") != supplement or
                             bool(row.get("context_recovery")) != bool(ranking[start].get("context_recovery"))):
                         break
                     batch.append(row)
@@ -413,6 +477,8 @@ def scan_batches(ranked, targets, batch_size, directory, inspect):
                     temp = path.with_suffix(".tmp")
                     write_json(temp, result)
                     temp.replace(path)
+                if supplement:
+                    extra[key] += 1
                 history[key].append(result)
                 positive[key].update(row["work_id"] for row in result["decisions"] if positive_passage(row))
                 if result["paused"]:
@@ -596,6 +662,7 @@ def discover(args, *, budget=None, rules_path=None):
           "title": row["work"]["display_name"], "ranking_reason": row["ranking_reason"],
           "screening_route": row.get("screening_route") or (
               "CONTEXT_RECOVERY" if row.get("context_recovery") else "FRAGMENT_POSITIVE"),
+          "supplement": row.get("supplement"),
           "fragment_quote": row.get("fragment_quote"), "context_recovery": row.get("context_recovery")}
         for row in rows] for key, rows in queue.items()})
     screened_at = monotonic()
@@ -617,7 +684,13 @@ def discover(args, *, budget=None, rules_path=None):
     def fetch(row):
         record = screening_rows[row["anchor_key"], short_id(row["work"]["id"])]
         probe = row.get("screening_route") == NO_CONTEXT_FULLTEXT and record["verdict"] == "NO_CONTEXT"
-        if not probe and record["verdict"] != "FRAGMENT_POSITIVE" and not recovery_trigger(record):
+        supplement = row.get("supplement")
+        if supplement:
+            if (supplement not in SUPPLEMENT_ROUTES or supplement != record["verdict"]
+                    or row.get("screening_route") != SUPPLEMENT_ROUTES[supplement]
+                    or (not probe and row["fragment_quote"] not in record["fragments"].values())):
+                raise ValueError("补查候选与初筛记录不一致")
+        elif not probe and record["verdict"] != "FRAGMENT_POSITIVE" and not recovery_trigger(record):
             raise ValueError(f"候选不符合全文核查条件：{row['work']['id']}")
         if trigger := row.get("context_recovery"):
             row = {**row, "recovery_quotes": [record["fragments"][ref] for ref in trigger["named_in"]]}
@@ -633,6 +706,8 @@ def discover(args, *, budget=None, rules_path=None):
         stage = "补取语境并复判" if batch[0].get("context_recovery") else "全文核查"
         if batch[0].get("screening_route") == NO_CONTEXT_FULLTEXT:
             stage = "无片段全文探查"
+        if batch[0].get("supplement"):
+            stage = "配额不足，补查全文"
         progress(f"{key} · {stage} · 暂定 {level} 档第 {batch[0]['discovery_rank']} 位起的 {len(batch)} 篇")
         for row in previous.get("acquisition", []):
             if row["fulltext"].get("reason") != "HTTP_BUDGET_PENDING":
@@ -734,7 +809,19 @@ def discover(args, *, budget=None, rules_path=None):
                                               "batches": batch_counts[level], "positive_papers": len(positive_by_level[level])}
                                       for level in LEVELS},
                          "batches": len(batches), "completed_candidates": cursors[key], "stop_reason": stops[key]}
-        if queue[key] and queue[key][0].get("screening_route") == NO_CONTEXT_FULLTEXT:
+        supplemental = [b for b in batches if b["acquisition"] and b["acquisition"][0].get("supplement")]
+        extras = [r for r in rows if r.get("supplement") and r["fulltext"].get("reason") != "HTTP_BUDGET_PENDING"]
+        eligible = sum(bool(r.get("supplement")) for r in queue[key])
+        if eligible:
+            coverage[key]["supplement"] = {
+                "eligible": eligible, "checked": len(extras),
+                "by_verdict": dict(Counter(r["supplement"] for r in extras)),
+                "fulltexts": sum(r["fulltext"]["status"] == "FULLTEXT" for r in extras),
+                "located": sum(b["located"] for b in supplemental),
+                "positive": len({short_id(r["work"]["id"]) for r in extras} & positive_ids),
+                "http_requests": sum(r["fulltext"].get("supplement_requests", 0) for r in extras),
+                "seconds": round(sum(sum(b["timing_seconds"].values()) for b in supplemental), 3)}
+        if queue[key] and not queue[key][0].get("supplement") and queue[key][0].get("screening_route") == NO_CONTEXT_FULLTEXT:
             coverage[key]["no_context_fulltext"] = {
                 "queued": len(queue[key]), "checked": sum(
                     r["fulltext"].get("reason") != "HTTP_BUDGET_PENDING" for r in rows),

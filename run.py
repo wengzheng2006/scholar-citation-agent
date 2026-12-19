@@ -114,9 +114,14 @@ def pipeline(args):
         for stage, policy in policies.items():
             if stage in done and state["evidence_policies"].get(stage) != policy:
                 if stage == "discovery":
+                    # Completed v10 discovery remains valid for downstream-only resumes.
+                    if (not retry_context and args.stage in ("all", "prominence", "report")
+                            and state["evidence_policies"].get(stage) == ["directed-review-v10-topic", *policy[1:]]):
+                        continue
                     # These retries rebuild discovery from the original, frozen selection.
                     if retry_context and any(state["evidence_policies"].get(stage) == [old, *policy[1:]]
-                                             for old in ("directed-review-v8", "directed-review-v9-priority")):
+                                             for old in ("directed-review-v8", "directed-review-v9-priority",
+                                                         "directed-review-v10-topic")):
                         continue
                     raise ValueError("检索策略或名册已变更，请使用新目录，避免复用过期批次。")
                 del done[done.index(stage):]
@@ -175,7 +180,9 @@ def pipeline(args):
                 save("paused" if isinstance(exc, (BudgetExceeded, KeyboardInterrupt)) else "failed", stage, str(exc))
                 raise
             done.append(stage)
-            state["evidence_policies"].update(policies)
+            # A downstream resume must not relabel old discovery batches as newly verified.
+            state["evidence_policies"].update({name: policy for name, policy in policies.items()
+                                               if name == stage or name not in done})
             pending = pending_context_works(work) if stage == "report" else []
             if pending:
                 save("paused", "discovery", retry_message(pending))

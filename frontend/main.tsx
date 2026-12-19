@@ -192,10 +192,12 @@ function App(){
  {job.contexts?.[w.key]&&<small>语境索引 {job.contexts[w.key].retrieved} 条 {job.contexts[w.key].status!=="COMPLETE"&&" · 来源覆盖不完整"}</small>}
  {c&&<><progress value={s?s.selected.length:c.positive_papers} max={c.target_positive_papers}/><p>初筛通过 {c.fragment_screening.FRAGMENT_POSITIVE||0}　取得全文 {c.fulltexts}　确认正向 {c.positive_papers} / {c.target_positive_papers}</p>
  {c.priority_labels&&<small>实际核查顺序为 {c.priority_labels.join(' → ')}</small>}
+ {c.supplement?.checked>0&&<small>配额补查 {c.supplement.checked} 篇，取得全文 {c.supplement.fulltexts} 篇，定位 {c.supplement.located} 篇，新增正向 {c.supplement.positive} 篇 · 正文请求 {c.supplement.http_requests} 次 · {c.supplement.seconds} 秒</small>}
+ {c.stop_reason==='BACKFILL_LIMIT'&&<small>已达到补查上限，仍有候选未经全文核查。</small>}
  {c.no_context_fulltext&&<small>无片段全文探查 {c.no_context_fulltext.checked} 篇，确认正向 {c.no_context_fulltext.positive} 篇</small>}
  {c.stop_reason==='FULLTEXT_PROBE_LIMIT'&&<small>无片段全文探查已结束，距目标还差 {c.target_positive_papers-c.positive_papers} 篇。</small>}
  {c.stop_reason==='CONTEXT_SOURCE_UNAVAILABLE'&&<small>引用语境来源暂时不可用，可继续调查。</small>}
- {c.stop_reason==='CANDIDATES_EXHAUSTED'&&<small>候选已查完，距目标还差 {s?.shortfall??c.target_positive_papers-c.positive_papers} 篇</small>}</>}
+ {c.stop_reason==='CANDIDATES_EXHAUSTED'&&<small>已核查完符合条件的候选，距目标还差 {s?.shortfall??c.target_positive_papers-c.positive_papers} 篇</small>}</>}
  {s?.selected.map((r:any)=><details className="citation" key={r.paper_id}><summary className="paper"><em>{r.level}</em><span>{r.title}<small>{proofs[r.evidence_ids[0]]?.teacher?"俞凯共同署名 · ":""}{r.evidence_ids.length} 条原文证据</small></span><ChevronRight/></summary>
  {r.evidence_ids.map((id:string)=>proofs[id]
    ? <EvidenceCard key={job.id+id} task={job.id} row={proofs[id]} labels={uses}/>
