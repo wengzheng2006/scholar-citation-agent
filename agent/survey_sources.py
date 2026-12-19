@@ -91,6 +91,8 @@ def s2_citing_pool(client, directory, key, anchor, *, partial=False):
             record["status"] = "COMPLETE"
         except FetchError as exc:
             record.update(status="FAILED", reason=exc.reason, http=exc.status)
+            if exc.status == 429:
+                break
         except BudgetExceeded as exc:
             if not partial:
                 raise

@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlsplit
 from .llm.review_queue import POSITIVE
 
 
-REPRESENTATIVE_SELECTION_POLICY = "openalex-leadership-tier-v1"
+REPRESENTATIVE_SELECTION_POLICY = "openalex-availability-date-v1"
 
 
 def validate_fields(obj, required, optional, label):
@@ -65,7 +65,7 @@ def validate_config(config):
         raise ValueError("请启用 Semantic Scholar 语境或索引，否则没有片段可供初筛")
     validate_budget(config.get("budget", {}))
     focus = config.get("focus", {})
-    validate_fields(focus, (), ("research_directions", "citation_types", "question"), "关注方向")
+    validate_fields(focus, (), ("research_directions", "citation_types", "question", "priority"), "关注方向")
     for key in ("research_directions", "citation_types"):
         values = focus.get(key, [])
         if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
@@ -74,10 +74,10 @@ def validate_config(config):
         raise ValueError("重点用途无效")
     if not isinstance(focus.get("question", ""), str):
         raise ValueError("重点问题应为文本")
-    rules = config.get("representative_rules", {})
-    validate_fields(rules, (), ("sort_by",), "代表作规则")
-    if rules.get("sort_by", "leadership") not in ("leadership", "citations"):
-        raise ValueError("代表作排序应为 leadership 或 citations")
+    from .review_priority import effective_priority
+    effective_priority(focus)
+    # Accept legacy task files without using their retired sort option.
+    validate_fields(config.get("representative_rules", {}), (), ("sort_by",), "历史代表作规则")
     teacher, scope = config["teacher"], config["scope"]
     patterns = {"openalex_id": r"A[1-9]\d*", "orcid": r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]",
                 "semantic_scholar_id": r"[1-9]\d*"}
@@ -288,7 +288,7 @@ def resolve_teacher(index, teacher):
     return {**teacher, "openalex_id": author_id, "index_name": profile["display_name"], "shared_dois": matches}
 
 
-def representatives(index, teacher, scope, *, focus=None, rules=None):
+def representatives(index, teacher, scope, *, focus=None):
     from .batch_sources import FIELDS, ranked_candidates
 
     start, end = (date(scope["representative_years"][0], 1, 1).isoformat(),
@@ -305,11 +305,7 @@ def representatives(index, teacher, scope, *, focus=None, rules=None):
                                        {"first": 2, "last": 1}.get(a.get("author_position"), 0) for a in own)
             matching.append(work)
     ranked, _ = ranked_candidates(matching, "0000-12-31", set())
-    # The role score identifies the display label. First, last and corresponding
-    # authorship all qualify for the same selection tier.
-    ranked.sort(key=lambda work: (work["teacher_role"] == 0, -work["cited_by_count"], not work["oa_hint"], work["id"]))
-    if (rules or {}).get("sort_by") == "citations":
-        ranked.sort(key=lambda w: (-w["cited_by_count"], not w["oa_hint"], w["id"]))
+    # Keep the shared candidate order (availability, then publication date).
     directions = (focus or {}).get("research_directions", [])
     if directions:
         def relevant(w):
@@ -366,7 +362,7 @@ def select_survey(config, output, *, budget=None, partial=False):
     teacher = resolve_teacher(index, config["teacher"])
     scope = config["scope"]
     sources = source_settings(config.get("sources"))
-    works = representatives(index, teacher, scope, focus=config.get("focus"), rules=config.get("representative_rules"))
+    works = representatives(index, teacher, scope, focus=config.get("focus"))
     if not works:
         raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
     pools, anchors, coverage = {}, [], {}
@@ -413,5 +409,5 @@ def select_survey(config, output, *, budget=None, partial=False):
     selection = {"teacher": teacher, "scope": scope, "representatives": anchors, "sources": sources,
                  "mode": "directed", "focus": config.get("focus", {})}
     if not scope.get("representative_ids"):
-        selection["representative_selection_policy"] = ("citations" if config.get("representative_rules", {}).get("sort_by") == "citations" else REPRESENTATIVE_SELECTION_POLICY)
+        selection["representative_selection_policy"] = REPRESENTATIVE_SELECTION_POLICY
     write_json(output / "selection.json", selection)

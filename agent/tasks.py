@@ -5,6 +5,8 @@ from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from .review_priority import DEFAULT_PRIORITY, LABELS, effective_priority
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TASKS = ROOT / "investigations"
@@ -20,7 +22,6 @@ FIELDS = [
     ("scope.citing_to", "引用截止日期", "date"),
     ("scope.representative_count", "代表作数量", "int"),
     ("scope.representative_ids", "指定作品 ID（留空自动选篇）", "list"),
-    ("representative_rules.sort_by", "选篇排序", "leadership|citations"),
     ("sources.citation_indexes", "引用索引", "list"),
     ("sources.fulltext_routes", "全文来源优先顺序", "list"),
     ("positive_discovery.live_contexts", "补取 Semantic Scholar 语境", "yes|no"),
@@ -31,8 +32,9 @@ FIELDS = [
     ("budget.max_model_calls", "模型调用上限", "int"),
     ("budget.max_model_tokens", "Token 上限", "int"),
     ("budget.max_model_estimated_usd", "预估费用上限（美元）", "float"),
-    ("focus.research_directions", "关注词（建议使用英文论文关键词）", "list"),
-    ("focus.citation_types", "重点用途 ADOPT / EXTEND / PRAISE / RESOURCE_REUSE / IMPLEMENTED_INSPIRATION", "list"),
+    ("focus.research_directions", "关键词（建议使用英文论文关键词）", "list"),
+    ("focus.citation_types", "关注引用类型 ADOPT / EXTEND / PRAISE / RESOURCE_REUSE / IMPLEMENTED_INSPIRATION", "list"),
+    ("focus.priority", "核查优先级（prestige 作者声望、keywords 关键词相关性、citation_types 引用类型）", "list"),
     ("focus.question", "重点问题", "text"),
 ]
 
@@ -57,7 +59,8 @@ def template():
                    "max_model_tokens": 500000, "max_model_estimated_usd": 1},
     }
     config["scope"]["citing_to"] = date.today().isoformat()
-    config["representative_rules"] = {"sort_by": "leadership"}
+    config.pop("representative_rules", None)
+    config.setdefault("focus", {}).setdefault("priority", DEFAULT_PRIORITY.copy())
     config["positive_discovery"]["per_work"] = 3
     return config
 
@@ -137,12 +140,20 @@ def status(task):
     current = state.get("status", "created")
     if current == "running" and not (root / ".pipeline.lock").exists():
         current = "interrupted"
+    message = state.get("message")
+    coverage = read("W-09/discovery/coverage.json") if "discovery" in state.get("completed", []) else {}
+    contexts = read("W-09/discovery/context-sources.json")
+    if current == "completed":
+        from .context_retry import missing_context_works, retry_message
+        pending = missing_context_works(coverage, contexts)
+        if pending:
+            current, stage, message = "paused", "discovery", retry_message(pending)
     progress = read("W-09/discovery/progress.json") if stage == "discovery" else {}
-    return {"progress": progress, "id": task.name, "status": current, "stage": stage, "message": state.get("message"),
+    return {"progress": progress, "id": task.name, "status": current, "stage": stage, "message": message,
+            "report_available": (root / "W-11/report.html").is_file(),
             "completed": state.get("completed", []), "budget": read("call-budget.json"),
             "works": read("W-09/selection.json").get("representatives", []),
-            "coverage": read("W-09/discovery/coverage.json") if "discovery" in state.get("completed", []) else {},
-            "contexts": read("W-09/discovery/context-sources.json"),
+            "coverage": coverage, "contexts": contexts,
             "selected": read("W-11/positive-selection.json") if current == "completed" else {}}
 
 
@@ -161,6 +172,11 @@ def command(argv):
             if v:
                 values[name] = "" if v == "-" else v
         task = create(values)
+        order = effective_priority(load(task / "config.json").get("focus", {}))
+        print("实际核查顺序", " → ".join(LABELS[k] for k in order))
+        for k in ("keywords", "citation_types"):
+            if k not in order:
+                print(f"{LABELS[k]}未填写，暂不参与排序。")
         print("配置已保存", task / "config.json")
         print("续跑命令 python run.py resume", task.name)
         if input("立即联网运行并消耗预算？[y/N] ").strip().lower() not in ("y", "yes"):

@@ -64,7 +64,7 @@ python -X utf8 run.py resume $id
 | --- | --- |
 | `teacher` | 填写姓名和身份线索。ORCID、Semantic Scholar ID 可交叉核验，个人主页链接用于留档 |
 | `scope` | 设置代表作年份、数量和引用日期。指定 `representative_ids` 时使用 OpenAlex 作品 ID，数量须与 `representative_count` 一致 |
-| `representative_rules.sort_by` | 默认 `leadership` 将第一、通讯、末位作者同层优先，也可用 `citations` 按被引数排序 |
+| `focus.priority` | 候选核查优先级，默认依次为 prestige（作者声望）、keywords（关键词相关性）、citation_types（引用类型）。三项各出现一次，缺少关键词或关注类型时跳过相应维度 |
 | `sources` | 设置引用索引和 PDF 路线。需保留 Semantic Scholar 索引或在线语境获取 |
 | `positive_discovery` | `target_per_work` 设置每篇配额，`target_overrides` 按作品 ID 覆盖。每批最多核查 3 篇，最后差 1 篇时逐篇核查 |
 | `budget` | 可限制 HTTP 请求、模型调用、Token 和预估费用。实际费用以服务商账单为准 |
@@ -83,9 +83,9 @@ python -X utf8 run.py resume $id
 
 ## 如何核验证据
 
-1. **选篇与索引**（`select`）。对齐学者身份，选择代表作，合并 DOI、arXiv 和题名可识别的论文版本。
-2. **定向检索**（`discovery`）。按引用论文汇总可获取的片段，只有初筛正向的候选才能进入全文核查。先复核缓存中的成功来源，再按可用条件尝试 OpenAlex XML、arXiv HTML、公开 PDF。程序定位参考文献和正文标记，模型判断归属及用途。首轮没有确认正向用途的论文会对已定位窗口进行独立复核。
-3. **声望核验**（`prominence`）。结合论文署名和[本地名册](data/prominence/survey-rules.json)核对身份、荣誉和机构。暂定档位决定核查顺序，最终等级以核验结果为准。S、A、B 对应不同荣誉层级，C 仅表示影响力指标线索，U 表示待核。
+1. **选篇与索引**（`select`）。对齐学者身份，选择代表作，合并 DOI、arXiv 和题名可识别的论文版本。自动选篇优先匹配关注词，再按公开全文线索和发表日期从新到旧选择。作者角色和被引数仅供展示。指定作品时沿用输入顺序。
+2. **定向检索**（`discovery`）。按引用论文汇总可获取的片段，初筛正向候选进入全文核查。片段残缺但有明确关联原句时补查全文。整篇代表作的候选均缺片段时，轮流探查可能有公开正文的候选，每篇代表作最多 3 篇、全任务最多 5 篇。来源中断且尚未达标时可查看阶段报告并续跑。先复核缓存中的成功来源，再按可用条件尝试 OpenAlex XML、arXiv HTML、公开 PDF。程序定位参考文献和正文标记，模型判断归属及用途。首轮没有确认正向用途的论文会对已定位窗口进行独立复核。
+3. **声望核验**（`prominence`）。结合论文署名和[本地名册](data/prominence/survey-rules.json)核对身份、荣誉和机构。核查按自定义顺序逐项比较，声望使用暂定档位，关键词按标题与初筛原句命中的不同关键词数比较，引用类型按初筛用途是否命中比较。最终等级以核验结果为准。S、A、B 对应不同荣誉层级，C 仅表示影响力指标线索，U 表示待核。
 4. **报告生成**（`report`）。按论文去重计入配额，保留多处证据。程序校验模型生成的论述及证据编号，再输出报告。共同署名会单独标注，论文中的评价不能直接归为某位署名者的个人观点。
 
 正向用途包括方法采用（`ADOPT`）、扩展（`EXTEND`）、明确肯定（`PRAISE`）、资源复用（`RESOURCE_REUSE`）和已实施的设计启发（`IMPLEMENTED_INSPIRATION`）。仅作背景介绍或罗列已有基线成绩不足以入选。

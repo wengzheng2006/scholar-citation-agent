@@ -137,6 +137,7 @@ def acquire(client, row, output, order, anchor, key):
 
 
 def _acquire(client, row, output, order, anchor, key, cached=None):
+    from .context_retry import NO_CONTEXT_FULLTEXT
     work, attempts = row["work"], []
     quotes = row.get("recovery_quotes") if row.get("context_recovery") else None
     hints = [compact(text) for text in (quotes or [row.get("fragment_quote") or ""])]
@@ -171,7 +172,7 @@ def _acquire(client, row, output, order, anchor, key, cached=None):
                   for h in parsed["hits"]]
         matched = next((i for i, hint in enumerate(hints)
                         if len(hint) >= 12 and any(hint in text for text in linked)), None)
-        if matched is None:
+        if matched is None and row.get("screening_route") != NO_CONTEXT_FULLTEXT:
             attempt.update(outcome="FRAGMENT_MISMATCH")
             continue
         if quotes:

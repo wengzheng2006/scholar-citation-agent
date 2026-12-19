@@ -5,6 +5,7 @@ import hashlib
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 from time import monotonic
 
@@ -14,6 +15,8 @@ from .batch_w07 import write_jsonl
 from .batch_w09 import locate_citations, model_inputs
 from .batch_w10 import ALIASES
 from .call_budget import BudgetExceeded, CallBudget
+from .context_retry import NO_CONTEXT_FULLTEXT, missing_context_works, source_interrupted
+from .review_priority import LABELS, effective_priority, sort_reviews
 from .fetch import FetchClient
 from .field_roster import roster_digest
 from .llm.anchored import window
@@ -30,7 +33,9 @@ from .representatives_w06 import doi_value, norm_title
 from .survey_sources import normalize_s2, s2_citing_pool, s2_identifiers, source_settings
 
 
-DISCOVERY_POLICY = "directed-review-v8"
+DISCOVERY_POLICY = "directed-review-v9-priority"
+PROBES_PER_WORK = 3
+PROBES_TOTAL = 5
 SIGNALS = {
     "adoption": (6, r"\b(?:we|our\s+(?:study|method|evaluation|framework|system|experiments?))\b[^.!?]{0,85}\b(?:adopt|use|employ|implement|apply|utilize|utilise|follow|incorporat|integrat|reproduc|replicat|leverage|replace|build|choos|chose|select|sample)\w*\b"),
     "extension": (5, r"\b(?:build(?:ing|s|t)?\s+(?:up)?on|extend(?:s|ed|ing)?|adapt(?:s|ed|ing)?|based\s+on|replace\w*[^.!?]{0,65}\bwith)\b"),
@@ -185,6 +190,30 @@ def screened_candidates(ranking, verdicts):
             # receives actual linked paragraphs, never a reconstructed quotation.
             yield {**row, "context_recovery": trigger,
                    "fragment_quote": record["fragments"][trigger["named_in"][0]]}
+
+
+def review_queue(ranked, records, focus):
+    """Only an entirely context-free pool may bypass the fragment gate."""
+    queue = {}
+    probes = {}
+    for key, rows in ranked.items():
+        queue[key] = list(screened_candidates(rows, records))
+        if rows and all(records[key, short_id(r["work"]["id"])]["verdict"] == "NO_CONTEXT" for r in rows):
+            candidates = [{**r, "fragment_quote": "", "screening_route": NO_CONTEXT_FULLTEXT}
+                          for r in rows if r["work"].get("oa_hint")
+                          or (r["work"].get("has_content") or {}).get("grobid_xml")]
+            sort_reviews(candidates, records, focus, LEVEL_PRIORITY)
+            probes[key] = candidates[:PROBES_PER_WORK]
+        else:
+            sort_reviews(queue[key], records, focus, LEVEL_PRIORITY)
+    # Allocate the shared allowance round-robin across representative works.
+    remaining = PROBES_TOTAL
+    for group in zip_longest(*probes.values()):
+        for row in group:
+            if row is not None and remaining:
+                queue[row["anchor_key"]].append(row)
+                remaining -= 1
+    return queue
 
 
 def fragment_match_text(text):
@@ -439,7 +468,8 @@ def discover(args, *, budget=None, rules_path=None):
 
     output.mkdir(parents=True, exist_ok=True)
     progress("正在合并候选论文和引用语境")
-    focus = selection.get("focus", {})
+    preferences = selection.get("focus", {})
+    focus = {key: value for key, value in preferences.items() if key != "priority"}
     if selection.get("mode") != "directed":
         raise ValueError("请先使用 select 为定向检索建立新索引")
     target_per_work = getattr(args, "target_per_work", 5)
@@ -464,7 +494,6 @@ def discover(args, *, budget=None, rules_path=None):
     offline_edges = [edge for path in args.contexts for edge in read_jsonl(path)]
     existing = survey_work / "s2-citing-pool.jsonl"
     configured_edges = read_jsonl(existing) if existing.is_file() else []
-    context_status = {}
     ranked = {}
     online_authors = []
     expected = dict(item.split("=", 1) for item in args.expect)
@@ -476,13 +505,13 @@ def discover(args, *, budget=None, rules_path=None):
                         "selection_sha256": hashlib.sha256((survey_work / "selection.json").read_bytes()).hexdigest()}
     rank_state = output / "ranking-state.json"
     contexts_path = output / "context-sources.json"
-    interrupted = contexts_path.is_file() and any(
-        attempt.get("http") == 429 for source in read_json(contexts_path).values()
-        for attempt in source.get("attempts", []))
+    context_status = read_json(contexts_path) if contexts_path.is_file() else {}
+    interrupted = any(source_interrupted(source) for source in context_status.values())
     if not interrupted and rank_state.is_file() and read_json(rank_state) == ranking_identity:
         ranked = read_json(output / "ranked.json")
         online_authors = read_jsonl(output / "ranking-s2.jsonl")
     else:
+        context_status = {}
         rules, roster, _, metrics = load_rules(rules_path)
         excluded = survey_teacher_exclusions(survey_work, selection["teacher"])
         for key, rep in reps.items():
@@ -532,22 +561,13 @@ def discover(args, *, budget=None, rules_path=None):
         reason = next(row["reason"] for row in verdicts.values() if row["verdict"] == "BUDGET_LIMIT")
         raise BudgetExceeded(f"引用片段初筛暂停，保留已核实的全文结果。{reason}")
     write_jsonl(output / "fragment-screening.jsonl", screening_rows.values())
-    queue = {key: list(screened_candidates(rows, screening_rows)) for key, rows in ranked.items()}
-    for key, rows in queue.items():
-        def priority(row):
-            pid = short_id(row["work"]["id"])
-            evidence = verdicts[key, pid]["evidence"] or {}
-            text = (row["work"]["display_name"] + " " + row["fragment_quote"]).casefold()
-            return (-LEVEL_PRIORITY[row["screening_level"]], bool(row.get("context_recovery")),
-                    evidence.get("label") not in focus.get("citation_types", []),
-                    not any(term.casefold() in text for term in focus.get("research_directions", [])),
-                    row["discovery_rank"])
-        rows.sort(key=priority)
-        for position, row in enumerate(rows, 1):
-            row["discovery_rank"] = position
+    queue = review_queue(ranked, screening_rows, preferences)
+    order = effective_priority(preferences)
     write_json(output / "screened-queue.json", {key: [
         {"paper_id": short_id(row["work"]["id"]), "level": row["screening_level"],
-          "discovery_rank": row["discovery_rank"],
+          "discovery_rank": row["discovery_rank"], "priority_scores": row["priority_scores"],
+          "screening_route": row.get("screening_route") or (
+              "CONTEXT_RECOVERY" if row.get("context_recovery") else "FRAGMENT_POSITIVE"),
           "fragment_quote": row.get("fragment_quote"), "context_recovery": row.get("context_recovery")}
         for row in rows] for key, rows in queue.items()})
     screened_at = monotonic()
@@ -558,7 +578,7 @@ def discover(args, *, budget=None, rules_path=None):
 
     def acquisition_key(row):
         trigger = row.get("context_recovery") or {}
-        return (row["anchor_key"], row["work"]["id"], row.get("fragment_quote"),
+        return (row["anchor_key"], row["work"]["id"], row.get("screening_route"), row.get("fragment_quote"),
                 trigger.get("fragment_id"), trigger.get("marker"), tuple(trigger.get("named_in", ())))
 
     acquired = ({acquisition_key(row): row["fulltext"] for row in read_json(manifest)}
@@ -568,7 +588,8 @@ def discover(args, *, budget=None, rules_path=None):
 
     def fetch(row):
         record = screening_rows[row["anchor_key"], short_id(row["work"]["id"])]
-        if record["verdict"] != "FRAGMENT_POSITIVE" and not recovery_trigger(record):
+        probe = row.get("screening_route") == NO_CONTEXT_FULLTEXT and record["verdict"] == "NO_CONTEXT"
+        if not probe and record["verdict"] != "FRAGMENT_POSITIVE" and not recovery_trigger(record):
             raise ValueError(f"候选不符合全文核查条件：{row['work']['id']}")
         if trigger := row.get("context_recovery"):
             row = {**row, "recovery_quotes": [record["fragments"][ref] for ref in trigger["named_in"]]}
@@ -582,6 +603,8 @@ def discover(args, *, budget=None, rules_path=None):
         batch_started = monotonic()
         level = batch[0]["screening_level"]
         stage = "补取语境并复判" if batch[0].get("context_recovery") else "全文核查"
+        if batch[0].get("screening_route") == NO_CONTEXT_FULLTEXT:
+            stage = "无片段全文探查"
         progress(f"{key} · {stage} · 暂定 {level} 档第 {batch[0]['discovery_rank']} 位起的 {len(batch)} 篇")
         for row in previous.get("acquisition", []):
             if row["fulltext"].get("reason") != "HTTP_BUDGET_PENDING":
@@ -675,6 +698,7 @@ def discover(args, *, budget=None, rules_path=None):
                              "attempted": len(recovered), "positive": len(recovered & positive_ids),
                              "located": sum(b["located"] for b in recovery_batches),
                              "seconds": round(sum(sum(b["timing_seconds"].values()) for b in recovery_batches), 3)},
+                         "review_priority": order, "priority_labels": [LABELS[k] for k in order],
                          "fragment_quote_priority": True,
                          "timing_seconds": {phase: round(sum(b["timing_seconds"][phase] for b in batches), 3)
                                             for phase in ("fulltext", "locate", "analysis")},
@@ -682,6 +706,16 @@ def discover(args, *, budget=None, rules_path=None):
                                               "batches": batch_counts[level], "positive_papers": len(positive_by_level[level])}
                                       for level in LEVELS},
                          "batches": len(batches), "completed_candidates": cursors[key], "stop_reason": stops[key]}
+        if queue[key] and queue[key][0].get("screening_route") == NO_CONTEXT_FULLTEXT:
+            coverage[key]["no_context_fulltext"] = {
+                "queued": len(queue[key]), "checked": sum(
+                    r["fulltext"].get("reason") != "HTTP_BUDGET_PENDING" for r in rows),
+                "fulltexts": coverage[key]["fulltexts"], "located": coverage[key]["located"],
+                "positive": len(positive_ids)}
+            if stops[key] == "CANDIDATES_EXHAUSTED":
+                coverage[key]["stop_reason"] = "FULLTEXT_PROBE_LIMIT"
+    for key in missing_context_works(coverage, context_status):
+        coverage[key]["stop_reason"] = "CONTEXT_SOURCE_UNAVAILABLE"
     candidates = [{k: v for k, v in row.items() if k != "fulltext"} for row in acquisition]
     write_json(output / "selection.json", {**selection, "selected": candidates, "candidate_count": len(candidates)})
     write_json(manifest, acquisition)

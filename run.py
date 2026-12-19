@@ -67,6 +67,7 @@ def reserve_output(output):
 def pipeline(args):
     from agent.survey import read_config, select_survey
     from agent.llm.evaluate import read_json, write_json
+    from agent.context_retry import archive_context_attempt, pending_context_works, retry_message
     from agent.positive_discovery import DISCOVERY_POLICY, discover
     from agent.field_roster import roster_digest
     from agent.prominence_w10 import SURVEY_RULES
@@ -106,9 +107,13 @@ def pipeline(args):
             tmp = state_path.with_suffix(".tmp")
             write_json(tmp, state)
             tmp.replace(state_path)
+        retry_context = args.stage == "all" and "report" in done and pending_context_works(work)
         for stage, policy in policies.items():
             if stage in done and state["evidence_policies"].get(stage) != policy:
                 if stage == "discovery":
+                    # A v8 run with a missing source will rebuild discovery below.
+                    if retry_context and state["evidence_policies"].get(stage) == ["directed-review-v8", *policy[1:]]:
+                        continue
                     raise ValueError("检索策略或名册已变更，请使用新目录，避免复用过期批次。")
                 del done[done.index(stage):]
         limits = config.get("budget", {})
@@ -117,6 +122,9 @@ def pipeline(args):
         if ("discovery" in done and stats.exists() and budget_path.exists()
                 and read_json(budget_path)["limits"] != limits
                 and any(r["stop_reason"] == "BUDGET_LIMIT" for r in read_json(stats).values())):
+            del done[1:]
+        if retry_context:
+            archive_context_attempt(output)
             del done[1:]
         if output.name == "output" and output.parent.parent == ROOT / "investigations":
             (output.parent / "pause").unlink(missing_ok=True)
@@ -164,7 +172,11 @@ def pipeline(args):
                 raise
             done.append(stage)
             state["evidence_policies"].update(policies)
-            save("completed" if stage == "report" else "ready")
+            pending = pending_context_works(work) if stage == "report" else []
+            if pending:
+                save("paused", "discovery", retry_message(pending))
+            else:
+                save("completed" if stage == "report" else "ready")
         if "report" in done:
             print(f"报告：{output / 'W-11/report.html'}")
 

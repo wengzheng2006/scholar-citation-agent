@@ -183,7 +183,7 @@ def build(work, destination, *, budget=None):
     if final:
         summary["positive_selection"] = final
     summary["published_citation_records"] = len(published)
-    summary["focus"] = selection.get("focus", {})
+    summary["focus"] = {k: v for k, v in selection.get("focus", {}).items() if k != "priority"}
     writing = synthesize(destination, representatives, published, budget, summary["focus"])
     for rep in representatives:
         rep["overview_ids"] = {r["id"] for r in published if r["anchor_key"] == rep["key"]}
