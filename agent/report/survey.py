@@ -82,6 +82,24 @@ def select_positive_papers(representatives, discovery_rows, attempts):
     return final
 
 
+def study_summary(records, sentences):
+    """Cover each supported use once, falling back to the reviewed rationale."""
+    remaining = {kind for row in records.values() for kind in row["nature"] if kind in POSITIVE}
+    parts = []
+    for sentence in sentences:
+        row = records.get(sentence["id"])
+        kind = sentence["kind"]
+        if row and kind in remaining and kind in row["nature"]:
+            parts.append(sentence["text"])
+            remaining.remove(kind)
+    # A rationale may cover several uses in one passage.
+    for row in sorted(records.values(), key=lambda r: -len(remaining.intersection(r["nature"]))):
+        if remaining.intersection(row["nature"]):
+            parts.append(row.get("reason") or row["quote"])
+            remaining.difference_update(row["nature"])
+    return " ".join(dict.fromkeys(parts))
+
+
 def build(work, destination, *, budget=None):
     selection = read_json(work / "selection.json")
     if selection.get("mode") != "directed":
@@ -226,15 +244,27 @@ def build(work, destination, *, budget=None):
         summary["positive_selection"] = final
     summary["published_citation_records"] = len(published)
     summary["keyword_analysis"] = selection.get("keyword_analysis", {})
-    queue_path = discovery / "screened-queue.json"
-    if summary["keyword_analysis"].get("groups") and queue_path.is_file():
-        queues = read_json(queue_path)
-        for rep in representatives:
-            rep["queue_preview"] = [row for row in queues.get(rep["key"], [])[:5] if row.get("ranking_reason")]
+    logs = {
+        "选篇快照": "selection.json", "索引覆盖": "source-coverage.json",
+        "候选排序": "discovery/ranked.json", "片段初筛": "discovery/fragment-screening.jsonl",
+        "核查队列": "discovery/screened-queue.json", "正文获取": "discovery/acquisition.json",
+        "逐条判定": "discovery/decisions.jsonl", "检索统计": "discovery/coverage.json",
+    }
+    summary["process_files"] = {label: "../W-09/" + name for label, name in logs.items()
+                                if (work / name).is_file()}
     summary["focus"] = {k: v for k, v in selection.get("focus", {}).items() if k != "priority"}
-    writing = synthesize(destination, representatives, published, budget, summary["focus"])
+    writing = synthesize(destination, representatives, published, budget, summary["focus"], compact=True)
     for rep in representatives:
-        rep["overview_ids"] = {r["id"] for r in published if r["anchor_key"] == rep["key"]}
+        sentences = writing["analyses"].get(rep["key"], [])
+        for article in rep["articles"]:
+            records = {row["id"]: row for row in article["all_records"]}
+            scholars = {}
+            for row in records.values():
+                for author in row.get("prominence", []):
+                    if author["positive_supported"] and author.get("honors") and author.get("level") not in {"C", "U"}:
+                        scholars.setdefault(author["person_id"], author)
+            article["scholars"] = list(scholars.values())
+            article["summary"] = study_summary(records, sentences)
     summary["writing"] = {k: writing[k] for k in ("report_policy", "model", "input_sha256")}
     if budget is not None:
         if budget.path == destination.parent / "call-budget.json":
