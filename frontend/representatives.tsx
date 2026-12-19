@@ -11,12 +11,13 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  data:Preview,values:Record<string,string>,back:()=>void,refresh:(ids?:string[])=>void,
  confirm:(ids:string[],start:boolean)=>void,busy:boolean,error:string
 }){
- const [ids,choose]=useState(data.selection)
+ const [chosen,choose]=useState<string[]>(()=>data.manual?data.selection:[])
  const [query,search]=useState('')
  const [limit,more]=useState(12)
  const splitIndexes=values['sources.citation_indexes'].split(/[,，]/).map(v=>v.trim())
  const goal=Number(values['positive_discovery.target_per_work'])
  const byId=new Map(data.items.map(w=>[w.id,w]))
+ const ids=chosen.filter(id=>byId.has(id))
  const selected=ids.map(id=>byId.get(id)!)
  const pool=React.useMemo(()=>[...data.items].sort(
    (a,b)=>(b.citations??-1)-(a.citations??-1)
@@ -39,7 +40,7 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
          <button onClick={()=>refresh()} disabled={busy}><RotateCcw/>重新推荐</button>
        </div>
        <h2>选择代表作</h2>
-       <p>在 {data.items.length} 篇作品中{data.manual?'按输入选中':'推荐'} {data.selection.length} 篇。点击论文可增减选篇。</p>
+       <p>共 {data.items.length} 篇作品，{data.manual?'按输入指定':'系统推荐'} {data.selection.length} 篇。推荐仅供参考，请自行勾选调查作品。</p>
        <small>区间估算取自 OpenAlex，未扣除重复版本或非论文记录。被引总数与正向引用数量不同。</small>
        {data.warnings.map(m=><p key={m} className="pick-warn">{m}</p>)}
        <label className="pick-search"><Search/><input type="search" aria-label="搜索代表作" placeholder="搜索题名或 OpenAlex ID"

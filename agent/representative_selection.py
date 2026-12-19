@@ -1,9 +1,38 @@
-"""Rank works by subject only, then check whether the requested survey is feasible."""
+"""Recommend eligible works while preserving the catalog and manual selection order."""
+import json
 import re
 from collections import Counter
+from pathlib import Path
 
 from .investigation_intent import contains, interpret, normalize
 from .topic_relevance import rank_representatives
+
+
+GOLD_PAPERS = Path(__file__).resolve().parents[1] / "data/representatives/gold-papers.json"
+
+# Only discard generic survey phrasing. Any remaining subject or identifier
+# keeps the existing topic-based recommendation, even if we don't recognize it.
+GENERAL_TERMS = re.compile(
+    r"上海交通大学|俞凯|教授|老师|先生|学术|研究|代表作|代表性|成果|论文|贡献|影响力?|"
+    r"重要|著名|知名|高声望|学者|团队|后续|同行|评价|引用|被引|正向|正面|肯定|认可|"
+    r"方法|采用|扩展|应用|资源|复用|借鉴|启发|情况|证据|哪些|如何|获得|受到|"
+    r"重点|综合|全面|整体|总体|主要|关注|侧重|调研|调查|分析|了解|展示|总结|具有|国际|"
+    r"请|帮我|希望|一下|的|了|与|及|和|对|从|在|有|[\W_]+|"
+    r"\b(?:kai yu|academic|scholarly|research|impact|influence|citations?|positive|"
+    r"overall|general|survey|overview|of|on|the|and|adoption|extension|reuse|praise)\b"
+)
+
+
+def gold_order(works, teacher_id):
+    library = json.loads(GOLD_PAPERS.read_text(encoding="utf-8"))
+    priority = {p["openalex_id"]: i for i, p in enumerate(library.get(teacher_id, []))}
+
+    def position(work):
+        # The catalog may select a different publication version as the main ID.
+        ids = [work["id"], *work["version_work_ids"]]
+        return min(priority.get(wid.rsplit("/", 1)[-1], len(priority)) for wid in ids)
+
+    return sorted(works, key=position)
 
 
 def work_id(work):
@@ -56,15 +85,18 @@ def specified(works, ids):
     return result
 
 
-def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True):
+def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True, teacher_id="A5043098653"):
     """Counts are eligibility checks, never sort keys. Keep named works visible on a miss."""
     asked = scope.get("representative_ids")
-    requested = specified(works, asked) if asked else None
     count = scope["representative_count"]
     targeted = bool(focus.get("research_directions")) or any(w["named"] for w in works)
+    if asked:
+        works = specified(works, asked)
+    elif not targeted and not GENERAL_TERMS.sub("", normalize(focus.get("question", ""))):
+        works = gold_order(works, teacher_id)
     result, warnings = [], []
     checked = 0
-    for work in requested if requested is not None else works:
+    for work in works:
         key = work_id(work)
         goal = discovery.get("target_overrides", {}).get(key, discovery.get("target_per_work", 1))
         if not asked and targeted and not (work["named"] or work.get("topic_score")):

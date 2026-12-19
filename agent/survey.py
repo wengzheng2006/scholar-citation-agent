@@ -336,7 +336,7 @@ def representatives(index, teacher, scope, *, focus=None, analysis=None, discove
     if not works:
         raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
     picks, messages = recommend(works, scope, focus or {}, discovery or {}, probe=probe,
-                                openalex_only=openalex_only)
+                                openalex_only=openalex_only, teacher_id=teacher["openalex_id"])
     if warnings is not None:
         warnings.extend(messages)
     return picks

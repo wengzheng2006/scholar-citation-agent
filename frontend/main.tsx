@@ -73,7 +73,7 @@ function IntentSummary({analysis:a}:{analysis:any}){
 }
 function App(){
  const [form,F]=useState<any>(),[values,V]=useState<Record<string,string>>({}),[page,P]=useState('new'),[jobs,J]=useState<any[]>([]),[job,T]=useState<any>(),[error,E]=useState(''),[busy,B]=useState(false),[limits,L]=useState<Record<string,string>>({})
- const [preview,setPreview]=useState<Preview>(),[revision,setRevision]=useState(0)
+ const [preview,setPreview]=useState<Preview>()
  const [proofs,Proofs]=useState<Record<string,any>>({})
  const open=(t:any)=>{T(t);L({});P('detail');E('')}
  useEffect(()=>{request('/api/form').then(f=>{F(f);V(f.values)}).catch(e=>E(e.message))},[])
@@ -93,7 +93,7 @@ function App(){
    try{
      const input=ids?{...values,'scope.representative_ids':ids.join(', ')}:values
      const result=await request('/api/representatives/preview',input)
-     setPreview(result);setRevision(r=>r+1);P('preview');window.scrollTo(0,0)
+     setPreview(result);P('preview');window.scrollTo(0,0)
    }catch(e:any){E(e.message)}finally{B(false)}
  }
  async function confirmWorks(ids:string[],start:boolean){
@@ -151,7 +151,7 @@ function App(){
  <h1>{page==='preview'?'代表作预览':page==='new'?'新建引用调查':page==='history'?'调查记录':done?'调查结果':'调查进度'}</h1>
  <p>{page==='preview'?values['teacher.name']+' · 引用区间 '+values['scope.citing_from']+' 至 '+values['scope.citing_to']:page==='new'?'选定代表作，追踪后续论文中有原文支持的采用、扩展、肯定与资源复用。':page==='history'?'查看已保存的配置、运行进度和证据报告。':job.id}</p></div>
  {page==='detail'&&<button onClick={()=>P('history')}><ArrowLeft/>返回记录</button>}</div>
- {page==='preview'&&preview&&<Representatives key={revision}
+ {page==='preview'&&preview&&<Representatives
    data={preview} values={values} busy={busy} error={error} back={()=>{E('');P('new')}} refresh={ids=>previewWorks(ids||[])} confirm={confirmWorks}/>}
  {error&&page!=="new"&&page!=="preview"&&<p role="alert">{error}</p>}
  {page==='new'&&form&&<form onSubmit={e=>{e.preventDefault();if(!busy)previewWorks()}}>

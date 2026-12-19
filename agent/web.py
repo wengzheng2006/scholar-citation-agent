@@ -110,7 +110,7 @@ def preview_works(values: dict[str, str]):
 
             picks, warnings = recommend(works, scope, focus, discovery,
                                         probe=estimate if "openalex" in indexes else None,
-                                        openalex_only=indexes == ["openalex"])
+                                        openalex_only=indexes == ["openalex"], teacher_id=teacher["openalex_id"])
             if estimates_unavailable:
                 warnings.append("索引请求受限，部分作品缺少区间估算，请核对后再确认。")
     except BudgetExceeded as exc:
