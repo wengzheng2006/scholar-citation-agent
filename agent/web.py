@@ -17,6 +17,14 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 workers = {}
 lock = Lock()
 
+# The CLI still accepts these fields. Browser-created tasks use fixed defaults,
+# including when an older client submits the previous form.
+WEB_DEFAULTS = {
+    "positive_discovery.live_contexts": "yes",
+    "positive_discovery.per_work": "3",
+    "positive_discovery.paragraphs": "5",
+}
+
 
 @app.middleware("http")
 async def local_only(request: Request, call_next):
@@ -37,7 +45,9 @@ async def invalid(request, error):
 
 @app.get("/api/form")
 def form():
-    return {"fields": FIELDS, "values": defaults()}
+    fields = [field for field in FIELDS if field[0] not in WEB_DEFAULTS]
+    values = defaults()
+    return {"fields": fields, "values": {key: values[key] for key, _, _ in fields}}
 
 
 def snapshot(task):
@@ -58,7 +68,7 @@ def history():
 
 @app.post("/api/tasks")
 def new(values: dict[str, str]):
-    return snapshot(create(values))
+    return snapshot(create({**values, **WEB_DEFAULTS}))
 
 
 def evidence_rows(task):

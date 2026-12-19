@@ -7,7 +7,7 @@ import {EvidenceCard} from './evidence'
 
 const stages=['选篇与索引','定向检索','声望核验','生成报告']
 const labels:Record<string,string>={running:'调查中',created:'待启动',ready:'待继续',paused:'已暂停',failed:'需检查',completed:'已完成',pausing:'暂停中',interrupted:'已中断',yes:'开启',no:'关闭'}
-const titles=['学者与身份线索','时间与代表作','文献来源与核查','调用预算','关注方向与问题']
+const titles=['学者与身份线索','时间与代表作','文献来源','调用预算','关注方向与问题']
 const sections=[['teacher'],['scope'],['sources','positive_discovery'],['budget'],['focus']]
 const priorityNames:Record<string,string>={prestige:'作者声望',keywords:'关键词相关性',citation_types:'引用类型'}
 const defaultOrder=Object.keys(priorityNames)
@@ -151,7 +151,7 @@ function App(){
  const props={id:key,value:values[key],onChange:(e:any)=>V({...values,[key]:e.target.value})}
  return <label key={key} className={kind==='list'||key==='focus.question'?'wide':''}>{label}
  {kind.includes('|')?<select {...props}>{kind.split('|').map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>:key==='focus.question'?<textarea {...props} placeholder="希望从引用原文中了解什么？"/>:<input {...props} placeholder={kind==='list'?'多项用逗号分隔':'选填'} type={kind==='date'?'date':['int','float'].includes(kind)?'number':'text'} min={kind==='int'&&!key.startsWith('budget')?1:0} step={kind==='float'?'any':1}/>}</label>})}
- <small className="wide">{['固定核对俞凯的 OpenAlex 身份。主页仅留档，ORCID 和 Semantic Scholar ID 将交叉核对。','年份用逗号分隔。指定作品后按 ID 列表确定数量。','索引可填 openalex、semantic_scholar。正向候选及符合补查条件的论文进入全文核查。','预算按任务累计，费用为模型预估值。','优先级只调整核查先后，所有证据执行相同核验标准。'][i]}</small></article></details>)}</section>
+ <small className="wide">{['固定核对俞凯的 OpenAlex 身份。主页仅留档，ORCID 和 Semantic Scholar ID 将交叉核对。','年份用逗号分隔。指定作品后按 ID 列表确定数量。','引用索引可填 openalex、semantic_scholar，多个来源用逗号分隔。系统自动补取 Semantic Scholar 引用语境。','预算按任务累计，费用为模型预估值。','优先级只调整核查先后，所有证据执行相同核验标准。'][i]}</small></article></details>)}</section>
  <aside><div className="head"><BookOpen/> 调查摘要</div><h2>{values['teacher.name']}</h2><p>{values['teacher.institution']}</p>
  <dl><dt>代表作年份</dt><dd>{values['scope.representative_years'].replace(/[,，] */,' – ')}</dd><dt>代表作</dt><dd>{count} 篇</dd><dt>每篇正向目标</dt><dd>{values['positive_discovery.target_per_work']} 篇</dd><dt>总目标</dt><dd>{count*Number(values['positive_discovery.target_per_work'])} 个引用关系</dd><dt>核查顺序</dt><dd>{priorityState(values).summary}</dd><dt>预估费用上限</dt><dd>＄{values['budget.max_model_estimated_usd']}</dd></dl>
  {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>保存并确认配置 <ChevronRight/></button><small>保存后可启动调查，当前不消耗预算。</small></aside></form>}
