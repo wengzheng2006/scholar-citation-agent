@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {BookOpen,ArrowUpRight,History,Plus,ChevronRight,Check,Play,Pause,FileText,ArrowLeft,Download,Network} from 'lucide-react'
 import {ArrowUp,ArrowDown,GripVertical,RotateCcw} from 'lucide-react'
 import './style.css'
+import {Representatives,type Preview} from './representatives'
 import {EvidenceCard} from './evidence'
 
 const stages=['选篇与索引','定向检索','声望核验','生成报告']
@@ -72,6 +73,7 @@ function IntentSummary({analysis:a}:{analysis:any}){
 }
 function App(){
  const [form,F]=useState<any>(),[values,V]=useState<Record<string,string>>({}),[page,P]=useState('new'),[jobs,J]=useState<any[]>([]),[job,T]=useState<any>(),[error,E]=useState(''),[busy,B]=useState(false),[limits,L]=useState<Record<string,string>>({})
+ const [preview,setPreview]=useState<Preview>(),[revision,setRevision]=useState(0)
  const [proofs,Proofs]=useState<Record<string,any>>({})
  const open=(t:any)=>{T(t);L({});P('detail');E('')}
  useEffect(()=>{request('/api/form').then(f=>{F(f);V(f.values)}).catch(e=>E(e.message))},[])
@@ -86,6 +88,22 @@ function App(){
    const id=setInterval(refresh,8000)
    return ()=>clearInterval(id)
  },[page,job?.id])
+ async function previewWorks(ids?:string[]){
+   B(true);E('')
+   try{
+     const input=ids?{...values,'scope.representative_ids':ids.join(', ')}:values
+     const result=await request('/api/representatives/preview',input)
+     setPreview(result);setRevision(r=>r+1);P('preview');window.scrollTo(0,0)
+   }catch(e:any){E(e.message)}finally{B(false)}
+ }
+ async function confirmWorks(ids:string[],start:boolean){
+   B(true);E('')
+   try{
+     const task=await request(api,{...values,'scope.representative_ids':ids.join(', '),'scope.representative_count':String(ids.length)})
+     open(task);window.scrollTo(0,0)
+     if(start)open(await request(api+'/'+task.id+'/start',{}))
+   }catch(e:any){E(e.message)}finally{B(false)}
+ }
  async function act(action:string){
    B(true);E('')
    try{
@@ -122,16 +140,18 @@ function App(){
    V(inputs);P("new");E("")
  }
  return <><header><div><strong><Network/> 引文调查</strong><nav>
- <button className={page==='new'?'on':''} onClick={()=>{P('new');E('')}}><Plus/>新建调查</button>
- <button className={page!=='new'?'on':''} onClick={()=>{P('history');E('')}}><History/>调查记录</button></nav>
+ <button className={page==='new'||page==='preview'?'on':''} disabled={busy} onClick={()=>{P('new');E('')}}><Plus/>新建调查</button>
+ <button className={page==='detail'||page==='history'?'on':''} disabled={busy} onClick={()=>{P('history');E('')}}><History/>调查记录</button></nav>
  <small><i/> 本地工作台</small></div></header>
  <main><div className="intro"><div><b> SCHOLAR CITATION　 /　 俞凯</b>
- <h1>{page==='new'?'新建引用调查':page==='history'?'调查记录':done?'调查结果':'调查进度'}</h1>
- <p>{page==='new'?'选定代表作，追踪后续论文中有原文支持的采用、扩展、肯定与资源复用。':page==='history'?'查看已保存的配置、运行进度和证据报告。':job.id}</p></div>
+ <h1>{page==='preview'?'代表作预览':page==='new'?'新建引用调查':page==='history'?'调查记录':done?'调查结果':'调查进度'}</h1>
+ <p>{page==='preview'?values['teacher.name']+' · 引用区间 '+values['scope.citing_from']+' 至 '+values['scope.citing_to']:page==='new'?'选定代表作，追踪后续论文中有原文支持的采用、扩展、肯定与资源复用。':page==='history'?'查看已保存的配置、运行进度和证据报告。':job.id}</p></div>
  {page==='detail'&&<button onClick={()=>P('history')}><ArrowLeft/>返回记录</button>}</div>
- {error&&page!=="new"&&<p role="alert">{error}</p>}
- {page==='new'&&form&&<form onSubmit={e=>{e.preventDefault();act('create')}}>
- <section>{titles.map((title,i)=><details key={title} open={i<2||i===4}>
+ {page==='preview'&&preview&&<Representatives key={revision}
+   data={preview} values={values} busy={busy} error={error} back={()=>{E('');P('new')}} refresh={ids=>previewWorks(ids||[])} confirm={confirmWorks}/>}
+ {error&&page!=="new"&&page!=="preview"&&<p role="alert">{error}</p>}
+ {page==='new'&&form&&<form onSubmit={e=>{e.preventDefault();if(!busy)previewWorks()}}>
+ <section inert={busy}>{titles.map((title,i)=><details key={title} open={i<2||i===4}>
  <summary><em>0{i+1}</em>{title}<small>{i===4?'可选':i===3?'USD '+values['budget.max_model_estimated_usd']:''}</small><ChevronRight/></summary>
  <article>{form.fields.filter(([k]:string[])=>sections[i].includes(k.split(".")[0])).map(([key,label,kind]:string[])=>{
  if(key==='focus.citation_types'){
@@ -154,13 +174,16 @@ function App(){
  <small className="wide">{['固定核对俞凯的 OpenAlex 身份。主页仅留档，ORCID 和 Semantic Scholar ID 将交叉核对。','年份用逗号分隔。指定作品后按 ID 列表确定数量。','引用索引可填 openalex、semantic_scholar，多个来源用逗号分隔。系统自动补取 Semantic Scholar 引用语境。','预算按任务累计，费用为模型预估值。','优先级只调整核查先后，所有证据执行相同核验标准。'][i]}</small></article></details>)}</section>
  <aside><div className="head"><BookOpen/> 调查摘要</div><h2>{values['teacher.name']}</h2><p>{values['teacher.institution']}</p>
  <dl><dt>代表作年份</dt><dd>{values['scope.representative_years'].replace(/[,，] */,' – ')}</dd><dt>代表作</dt><dd>{count} 篇</dd><dt>每篇正向目标</dt><dd>{values['positive_discovery.target_per_work']} 篇</dd><dt>总目标</dt><dd>{count*Number(values['positive_discovery.target_per_work'])} 个引用关系</dd><dt>核查顺序</dt><dd>{priorityState(values).summary}</dd><dt>预估费用上限</dt><dd>＄{values['budget.max_model_estimated_usd']}</dd></dl>
- {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>保存并确认配置 <ChevronRight/></button><small>保存后可启动调查，当前不消耗预算。</small></aside></form>}
+ {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'正在读取论文索引…':'预览并选择代表作'} <ChevronRight/></button>
+ <small>预览使用本地关键词规则，联网核对索引，不调用模型。每次预览独立受 HTTP 上限约束。</small>
+ <button type="button" disabled={busy} onClick={()=>act('create')}>仅保存配置，跳过预览</button></aside></form>}
  {page==='history'&&<section>{jobs.map(t=><button className="row" key={t.id} onClick={()=>open(t)}><FileText/><span>{t.works[0]?.anchor.title||'俞凯 · 引用调查'}<small>{t.id}</small></span><b>{labels[t.status]}</b><ChevronRight/></button>)}{!jobs.length&&<aside>暂无调查记录</aside>}</section>}
  {page==='detail'&&job&&<div className="grid"><section>
  <details open><summary><i/>{labels[job.status]}<ChevronRight/></summary>
  <div className="steps">{stages.map((s,i)=><span key={s} className={job.status==='paused'&&job.stage==='discovery'&&i===1?'now':job.completed.length>i?'ok':i===job.completed.length?'now':''}>{job.completed.length>i?<Check/>:i+1} {s}</span>)}</div>
  <IntentSummary analysis={job.keyword_analysis}/>
  {job.progress?.message&&<p className="note">{job.progress.message}</p>}
+ {job.selection_warnings?.map((m:string)=><p className="note" key={m}>{m}</p>)}
  {job.message&&<p role="alert">{job.message}</p>}
  {!job.works.length&&<p className="note">{active?'正在核对学者与论文索引，请稍候。':'启动后将联网核对学者身份并选择代表作。'}</p>}
  {job.works.map((w:any)=>{

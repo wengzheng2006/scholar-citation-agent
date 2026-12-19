@@ -3,6 +3,8 @@ import asyncio
 import json
 import subprocess
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 
 from fastapi import FastAPI, HTTPException, Request
@@ -10,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .tasks import FIELDS, ROOT, TASKS, create, defaults, find_task, load, status
+from .tasks import FIELDS, ROOT, TASKS, create, defaults, find_task, load, status, task_config
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
@@ -69,6 +71,63 @@ def history():
 @app.post("/api/tasks")
 def new(values: dict[str, str]):
     return snapshot(create({**values, **WEB_DEFAULTS}))
+
+
+@app.post("/api/representatives/preview")
+def preview_works(values: dict[str, str]):
+    from .call_budget import BudgetExceeded, CallBudget
+    from .fetch import FetchError
+    from .representative_selection import citation_filter, recommend, work_id
+    from .survey import catalog, resolve_teacher, survey_index
+
+    config = task_config({**values, **WEB_DEFAULTS})
+    scope, focus = config["scope"], config.get("focus", {})
+    indexes = config["sources"]["citation_indexes"]
+    discovery = config["positive_discovery"]
+    # Only index metadata. The model and investigation are started after confirmation.
+    try:
+        with TemporaryDirectory(prefix="scholar-preview-") as directory:
+            root = Path(directory)
+            budget = CallBudget(root / "budget.json", config["budget"])
+            index = survey_index(root, budget)
+            teacher = resolve_teacher(index, config["teacher"])
+            works = catalog(index, teacher, scope, focus, None)
+
+            estimates_unavailable = False
+
+            def estimate(work):
+                nonlocal estimates_unavailable
+                if estimates_unavailable:
+                    return None
+                try:
+                    data = index.get("works", "count-" + work_id(work), filter=citation_filter(work, scope),
+                                     select="id", per_page=1)
+                    return data["meta"]["count"]
+                except (FetchError, BudgetExceeded):
+                    # Keep the verified catalog usable when the optional count endpoint is unavailable.
+                    estimates_unavailable = True
+                    return None
+
+            picks, warnings = recommend(works, scope, focus, discovery,
+                                        probe=estimate if "openalex" in indexes else None,
+                                        openalex_only=indexes == ["openalex"])
+            if estimates_unavailable:
+                warnings.append("索引请求受限，部分作品缺少区间估算，请核对后再确认。")
+    except BudgetExceeded as exc:
+        raise ValueError("预览达到 HTTP 请求上限，请调整预算后重试。") from exc
+    except (FetchError, OSError, KeyError) as exc:
+        raise HTTPException(502, "无法取得完整的索引数据，请稍后重试。") from exc
+
+    items = []
+    for w in works:
+        outside = w["publication_date"] >= scope["citing_to"]
+        items.append({"id": work_id(w), "title": w["display_name"], "date": w["publication_date"],
+                      "versions": [v.rsplit("/", 1)[-1] for v in w["version_work_ids"]],
+                      "citations": w.get("cited_by_count"), "estimate": 0 if outside else w.get("in_scope"),
+                      "hits": [h["concept"] for h in w.get("topic_hits", [])],
+                      "named": w["named"], "open": w["oa_hint"], "outside": outside})
+    return {"items": items, "selection": [work_id(w) for w in picks], "warnings": warnings,
+            "manual": bool(scope.get("representative_ids")), "requests": budget.usage["http_requests"]}
 
 
 def evidence_rows(task):

@@ -79,7 +79,7 @@ def defaults():
     return result
 
 
-def create(values):
+def task_config(values):
     config = template()
     for name, label, kind in FIELDS:
         raw = values.get(name, "").strip()
@@ -112,7 +112,11 @@ def create(values):
     discovery = config["positive_discovery"]
     discovery["per_work"] = min(discovery["per_work"], 3)
     from .survey import validate_config
-    validate_config(config)
+    return validate_config(config)
+
+
+def create(values):
+    config = task_config(values)
     task = TASKS / (datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:6])
     task.mkdir(parents=True)
     (task / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf8")
@@ -149,11 +153,13 @@ def status(task):
         if pending:
             current, stage, message = "paused", "discovery", retry_message(pending)
     progress = read("W-09/discovery/progress.json") if stage == "discovery" else {}
-    return {"progress": progress, "id": task.name, "status": current, "stage": stage, "message": message,
+    selection = read("W-09/selection.json")
+    return {"selection_warnings": selection.get("selection_warnings", []),
+            "progress": progress, "id": task.name, "status": current, "stage": stage, "message": message,
             "keyword_analysis": read("W-09/keyword-analysis.json"),
             "report_available": (root / "W-11/report.html").is_file(),
             "completed": state.get("completed", []), "budget": read("call-budget.json"),
-            "works": read("W-09/selection.json").get("representatives", []),
+            "works": selection.get("representatives", []),
             "coverage": coverage, "contexts": contexts,
             "selected": read("W-11/positive-selection.json") if current == "completed" else {}}
 

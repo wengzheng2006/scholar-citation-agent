@@ -9,9 +9,10 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from .llm.review_queue import POSITIVE
+from .representative_selection import citation_filter, rank, recommend, work_id
 
 
-REPRESENTATIVE_SELECTION_POLICY = "openalex-topic-availability-date-v2"
+REPRESENTATIVE_SELECTION_POLICY = "openalex-feasible-topic-v3"
 
 
 def validate_fields(obj, required, optional, label):
@@ -291,7 +292,7 @@ def resolve_teacher(index, teacher):
     return {**teacher, "openalex_id": author_id, "index_name": profile["display_name"], "shared_dois": matches}
 
 
-def representatives(index, teacher, scope, *, focus=None, analysis=None):
+def catalog(index, teacher, scope, focus, analysis):
     from .batch_sources import FIELDS, ranked_candidates
 
     start, end = (date(scope["representative_years"][0], 1, 1).isoformat(),
@@ -308,19 +309,20 @@ def representatives(index, teacher, scope, *, focus=None, analysis=None):
                                        {"first": 2, "last": 1}.get(a.get("author_position"), 0) for a in own)
             matching.append(work)
     ranked, _ = ranked_candidates(matching, "0000-12-31", set())
-    # Keep the shared candidate order (availability, then publication date).
-    if not scope.get("representative_ids") and (focus or {}).get("research_directions"):
-        from .investigation_intent import interpret
-        from .topic_relevance import rank_representatives
-        rank_representatives(ranked, analysis or interpret(focus), abstract_excerpt)
-    if ids := scope.get("representative_ids"):
-        by_id = {wid.rsplit("/", 1)[-1]: work for work in ranked for wid in work["version_work_ids"]}
-        if missing := set(ids) - by_id.keys():
-            raise ValueError(f"指定的代表作不在该教师及年份范围内: {sorted(missing)}。")
-        ranked = [by_id[wid] for wid in ids]
-        if len({work["id"] for work in ranked}) != len(ranked):
-            raise ValueError("指定的代表作包含同一作品的多个版本。")
-    return ranked[:scope["representative_count"]]
+    rank(ranked, focus, analysis, abstract_excerpt)
+    return ranked
+
+
+def representatives(index, teacher, scope, *, focus=None, analysis=None, discovery=None, probe=None,
+                    openalex_only=True, warnings=None):
+    works = catalog(index, teacher, scope, focus or {}, analysis)
+    if not works:
+        raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
+    picks, messages = recommend(works, scope, focus or {}, discovery or {}, probe=probe,
+                                openalex_only=openalex_only)
+    if warnings is not None:
+        warnings.extend(messages)
+    return picks
 
 
 def anchor_for(work):
@@ -351,30 +353,57 @@ def abstract_excerpt(work):
     return selected
 
 
-def select_survey(config, output, *, budget=None, partial=False):
-    from .batch_sources import FIELDS, ranked_candidates
-    from .batch_w07 import write_jsonl
-    from .investigation_intent import prepare
+def survey_index(output, budget):
     from .fetch import FetchClient
-    from .smoke_w03 import write_json
-    from .survey_sources import normalize_s2, s2_citing_pool, source_settings
 
     intervals = {"api.openalex.org": 1.15, "api.semanticscholar.org": 1.3}
     client = FetchClient(output / "http-cache", output / "fetch-ledger.jsonl", shared=True, timeout=20,
                          host_intervals=budget.intervals(intervals) if budget else intervals, budget=budget)
-    index = OpenAlex(client, output / "index")
+    return OpenAlex(client, output / "index")
+
+
+def select_survey(config, output, *, budget=None, partial=False):
+    from .batch_sources import FIELDS, ranked_candidates
+    from .batch_w07 import write_jsonl
+    from .investigation_intent import prepare
+    from .smoke_w03 import write_json
+    from .survey_sources import normalize_s2, s2_citing_pool, source_settings
+
+    index = survey_index(output, budget)
     teacher = resolve_teacher(index, config["teacher"])
     scope = config["scope"]
     sources = source_settings(config.get("sources"))
     analysis = prepare(output, config.get("focus", {}), budget)
     include_abstract = bool(config.get("focus", {}).get("research_directions"))
     citation_fields = FIELDS + (",abstract_inverted_index" if include_abstract else "")
-    works = representatives(index, teacher, scope, focus=config.get("focus"), analysis=analysis)
-    if not works:
-        raise ValueError("该教师在配置年份内没有符合范围的 OpenAlex 作品。")
+    focus = config.get("focus", {})
     pools, anchors, coverage = {}, [], {}
     s2_edges = []
     requested = sources["citation_indexes"]
+    indexed = {}
+
+    def citations(work):
+        key = work_id(work)
+        if key not in indexed:
+            indexed[key] = index.collect_works(key, citation_filter(work, scope),
+                                               fields=citation_fields, partial=partial)
+        return indexed[key]
+
+    def probe(work):
+        rows, provider = citations(work)
+        if provider["status"] == "COMPLETE":
+            return len(ranked_candidates(rows, work["publication_date"], set())[0])
+        return None
+
+    auto_probe = requested == ["openalex"] and not scope.get("representative_ids")
+    warnings = []
+    works = representatives(index, teacher, scope, focus=focus, analysis=analysis, warnings=warnings,
+                            discovery=config.get("positive_discovery"), probe=probe if auto_probe else None,
+                            openalex_only=requested == ["openalex"])
+    if not works:
+        raise ValueError(" ".join(warnings))
+    for warning in warnings:
+        print(warning, flush=True)
     for work in works:
         key = work["id"].rsplit("/", 1)[-1]
         cutoff = work["publication_date"]
@@ -386,12 +415,10 @@ def select_survey(config, output, *, budget=None, partial=False):
             if earliest > latest or latest <= cutoff:
                 providers[provider] = {"status": "OUTSIDE_SCOPE", "retrieved": 0}
             elif provider == "openalex":
-                ids = "|".join(wid.rsplit("/", 1)[-1] for wid in work["version_work_ids"])
-                filters = f"cites:{ids},from_publication_date:{earliest},to_publication_date:{latest}"
-                oa_rows, providers[provider] = index.collect_works(key, filters, fields=citation_fields, partial=partial)
+                oa_rows, providers[provider] = citations(work)
             else:
                 edges, providers[provider] = s2_citing_pool(
-                    client, output / "s2-snapshots", key, anchor,
+                    index.client, output / "s2-snapshots", key, anchor,
                     partial=False, include_abstract=include_abstract)
         bounded = [{**row, "index_sources": ["openalex"]} for row in oa_rows
                    if earliest <= (row.get("publication_date") or "") <= latest]
@@ -402,7 +429,7 @@ def select_survey(config, output, *, budget=None, partial=False):
             s2_edges.extend(scoped_edges)
         pools[key], _ = ranked_candidates(bounded, cutoff, set())
         coverage[key] = {"providers": providers, "eligible_after_deduplication": len(pools[key])}
-        anchors.append({**{k: work[k] for k in ("topic_score", "topic_hits") if k in work},
+        anchors.append({**{k: work[k] for k in ("topic_score", "topic_hits", "named", "in_scope") if k in work},
                         "key": key, "publication_date": cutoff, "openalex_id": work["id"],
                         "role": ("其他署名", "末位作者", "第一作者", "通讯作者")[work["teacher_role"]],
                         "indexed_citations": work["cited_by_count"], "anchor": anchor, "abstract_excerpt": abstract_excerpt(work),
@@ -418,4 +445,5 @@ def select_survey(config, output, *, budget=None, partial=False):
                  "mode": "directed", "focus": config.get("focus", {}), "keyword_analysis": analysis}
     if not scope.get("representative_ids"):
         selection["representative_selection_policy"] = REPRESENTATIVE_SELECTION_POLICY
+        selection["selection_warnings"] = warnings
     write_json(output / "selection.json", selection)

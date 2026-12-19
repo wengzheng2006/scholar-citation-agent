@@ -153,6 +153,7 @@ def build(work, destination, *, budget=None):
         summary["sources"] = selection["sources"]
     if "representative_selection_policy" in selection:
         summary["representative_selection_policy"] = selection["representative_selection_policy"]
+        summary["selection_warnings"] = selection.get("selection_warnings", [])
     if (path := work / "source-coverage.json").is_file():
         summary["source_coverage"] = read_json(path)
     if selection.get("sources", {}).get("openalex_grobid_fallback"):
