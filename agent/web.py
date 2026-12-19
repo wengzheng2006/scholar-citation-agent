@@ -61,6 +61,49 @@ def new(values: dict[str, str]):
     return snapshot(create(values))
 
 
+def evidence_rows(task):
+    path = (task / "output/W-11/evidence-appendix.jsonl").resolve()
+    if not path.is_relative_to(task.resolve()) or not path.is_file():
+        raise HTTPException(404, "未找到证据附录")
+    with path.open(encoding="utf8") as stream:
+        for line in stream:
+            if line.strip():
+                row = json.loads(line)
+                if row.get("line") == "DIRECTED_DISCOVERY":
+                    yield row
+
+
+@app.get("/api/tasks/{name}/evidence")
+def evidence_list(name: str):
+    from .report.trace import preview
+    from .report.survey_evidence import web_link
+
+    results = {}
+    for row in evidence_rows(find_task(name)):
+        details = row.get("details", {})
+        item = {key: row.get(key) for key in ("id", "quote", "nature", "reason", "citing_work", "cited_work",
+                                             "reference", "display_location", "location")}
+        item.update(parts=preview(row), teacher=bool(details.get("teacher_openalex_id")),
+                    url=web_link(row.get("source_url")), version=details.get("version_read"),
+                    format=details.get("source_format") or "PDF", digest=details.get("source_sha256"))
+        results[row["id"]] = item
+    return results
+
+
+@app.get("/api/tasks/{name}/evidence/{eid}")
+def evidence_trace(name: str, eid: str):
+    from .report.trace import trace
+
+    task = find_task(name)
+    for row in evidence_rows(task):
+        if row["id"] == eid:
+            work = (task / "output/W-09").resolve()
+            if not work.is_relative_to(task.resolve()):
+                raise HTTPException(404)
+            return trace(work, row)
+    raise HTTPException(404, "未找到该条证据")
+
+
 @app.get("/api/tasks/{name}/events")
 async def events(name: str):
     task = find_task(name)

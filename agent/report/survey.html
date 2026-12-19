@@ -47,8 +47,26 @@
     h2, h3, h4 { break-after: avoid }
     p { orphans: 2; widows: 2 }
   }
+  .excerpt { white-space:pre-wrap; line-height:1.8 }
+  .excerpt mark,.trace-key mark { background:#fff0b7; color:#543c0c; border-radius:3px }
+  mark.marker { background:#12665f; color:white; font-weight:700; padding:0 .12em }
+  .trace-key { font-size:.86rem; color:#526575 }
+  .trace-key mark { padding:.1em .35em }
+  .trace-key .marker { background:#12665f; color:white }
+  .trace-block { padding:.7rem 1rem; background:#f3f8f8; border-radius:8px; margin:.6rem 0; overflow-wrap:anywhere }
+  .trace-block p { margin:.25em 0 }
+  .trace-block .excerpt { color:#1a3443 }
+  .trace-block .quote { text-decoration:underline; text-decoration-color:#75aaa2; text-underline-offset:3px }
+  .trace-block:target,.proof:target { scroll-margin-top:1rem }
 </style>
 </head>
+{% macro highlighted(parts) -%}
+{%- for part in parts -%}
+{%- if part.kind in ("marker","use") -%}<mark class="{{ part.kind }}">{{ part.text }}</mark>
+{%- elif part.kind == "quote" -%}<span class="quote">{{ part.text }}</span>
+{%- else -%}{{ part.text }}{%- endif -%}
+{%- endfor -%}
+{%- endmacro %}
 {% macro cite(id) %}<a class="ev" href="#ev-{{ id }}" title="{{ id }}">[{{ short_ids.get(id, id) }}]</a>{% endmacro %}
 {% macro narrative(sentences, topic=none) -%}
   {% if sentences %}<p class="narrative">{% if topic %}<a class="topic" href="#work-{{ topic.key }}">{{ topic.anchor.aliases[0] if topic.anchor.aliases else topic.title.split("?")[0] ~ ("?" if "?" in topic.title else "") }}</a>{% endif %}{% for s in sentences %}{{ s.text.rstrip("。") }}{{ cite(s.id) }}。{% endfor %}</p>{% endif %}
@@ -127,7 +145,8 @@
           {% set authors = finding.prominence|default([])|selectattr("positive_supported")|list %}
           {% set binding = finding.details.method_binding|default({}) %}
           <p>{% if binding.component %}沿用 {{ binding.component }}。{% else %}{% for label in finding.nature if label in positive_nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}。{% endif %}{% if finding.joint_mention %}引用论文并列肯定 {{ finding.joint_objects|join(" 与 ") }}。{% elif "PRAISE" in finding.nature %}评价主语为引用论文，评价范围以原句为准。{% endif %}{{ cite(finding.id) }}</p>
-          <blockquote lang="en">{{ finding.quote|trim }}</blockquote>
+          <blockquote lang="en" class="excerpt">{{ highlighted(preview(finding)) }}</blockquote>
+          <p class="small"><a href="#ev-{{ finding.id }}">查看原文语境与出处 ↗</a>{% if finding.local_pdf and traces.get(finding.id, {}).source %} · <a href="{{ finding.local_pdf }}">打开 PDF 原页</a>{% endif %}</p>
           {% for use in finding.details.uses|default([]) if use.label in positive_nature and use.quote not in finding.quote %}
           <p>{{ nature_labels[use.label] }}依据 · “{{ use.quote }}” · {{ use.display_location }}</p>
           {% endfor %}
@@ -275,7 +294,18 @@
       {% if row.line == "DIRECTED_DISCOVERY" %}<p class="small">定向检索 · 引用《{{ row.cited_work }}》</p>{% endif %}
       <p class="small">{{ status_labels.get(row.verification_status, "核查状态未记录") }}{% if row.attribution %} · {{ attribution_labels.get(row.attribution, row.attribution) }}{% endif %}{% if details.review_status == "REVIEWED" %} · 已人工复核{% elif details.review_status == "AUTO_VERIFIED" %} · 已自动独立复核{% elif details.review_status == "PENDING" %} · 待核{% elif details.review_status == "NOT_IN_AUDIT" %} · 仅首轮判定{% elif details.review_status == "MODEL_CLASSIFIED" %} · 大模型分类{% endif %}{% if row.nature %} · {% for label in row.nature %}{% if not loop.first %}、{% endif %}{{ nature_labels.get(label, label) }}{% endfor %}{% endif %}</p>
       {% if row.statement %}<p>{{ row.statement }}</p>{% endif %}
-      {% if row.quote %}<blockquote lang="en">{{ row.quote|trim }}</blockquote>{% endif %}
+      {% set origin = traces.get(row.id) %}
+      {% if origin %}
+      <p class="trace-key"><mark class="marker">引用标记</mark>　<mark>正向用途依据</mark>　下划线标出引用原句</p>
+      {% if origin.warning %}<p>{{ origin.warning }}</p>{% endif %}
+      {% if origin.source %}<p><a href="../W-09/{{ origin.source }}{% if row.location.pdf_page %}#page={{ row.location.pdf_page }}{% endif %}">打开冻结{{ details.source_format or "PDF" }}原文 ↗</a> · 已核对文件 SHA-256</p>{% endif %}
+      {% for para in origin.paragraphs %}
+      {% if para.role in ("上文","下文") %}<details><summary>{{ para.role }} · 第 {{ para.number }} 段</summary>{% endif %}
+      <div class="trace-block"><small>{{ para.role }} · 第 {{ para.number }} 段{% if para.page %} · <a href="../W-09/{{ origin.source }}#page={{ para.page }}">PDF 第 {{ para.page }} 页</a>{% endif %}</small>
+      <p class="excerpt" lang="en">{{ highlighted(para.parts) }}</p></div>
+      {% if para.role in ("上文","下文") %}</details>{% endif %}
+      {% else %}<blockquote class="excerpt" lang="en">{{ highlighted(preview(row)) }}</blockquote>{% endfor %}
+      {% elif row.quote %}<blockquote lang="en">{{ row.quote|trim }}</blockquote>{% endif %}
       {% if row.display_location %}<p>原文位置 · {{ row.display_location }}</p>{% endif %}
       {% if row.in_text_marker %}<p>引用标记 · {{ row.in_text_marker if row.in_text_marker is string else row.in_text_marker|join("、") }}</p>{% endif %}
       {% if details.citation_sentence %}
@@ -324,7 +354,7 @@
         {% endfor %}
       </details>
       {% endif %}
-      <p class="small">{% if row.source_url %}<a href="{{ row.source_url }}">来源页面</a> · {% endif %}{% if row.local_source %}<a href="{{ row.local_source }}">所读 {{ details.source_format }} 原文</a> · {% endif %}{% if row.local_pdf %}<a href="{{ row.local_pdf }}">所读 PDF</a> · {% endif %}<a href="{{ row.source_record }}">冻结记录</a>{% for url in details.checked_sources|default([]) %} · <a href="{{ url }}">补查 {{ loop.index }}</a>{% endfor %}</p>
+      <p class="small">{% if row.source_url %}<a href="{{ row.source_url }}">来源页面</a> · {% endif %}{% if row.local_source and not origin %}<a href="{{ row.local_source }}">所读 {{ details.source_format }} 原文</a> · {% endif %}{% if row.local_pdf and not origin %}<a href="{{ row.local_pdf }}">所读 PDF</a> · {% endif %}<a href="{{ row.source_record }}">冻结记录</a>{% for url in details.checked_sources|default([]) %} · <a href="{{ url }}">补查 {{ loop.index }}</a>{% endfor %}</p>
     </article>
     {% endfor %}
   </section>

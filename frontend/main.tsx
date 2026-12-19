@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {BookOpen,ArrowUpRight,History,Plus,ChevronRight,Check,Play,Pause,FileText,ArrowLeft,Download,Network} from 'lucide-react'
 import {ArrowUp,ArrowDown,GripVertical,RotateCcw} from 'lucide-react'
 import './style.css'
+import {EvidenceCard} from './evidence'
 
 const stages=['选篇与索引','定向检索','声望核验','生成报告']
 const labels:Record<string,string>={running:'调查中',created:'待启动',ready:'待继续',paused:'已暂停',failed:'需检查',completed:'已完成',pausing:'暂停中',interrupted:'已中断',yes:'开启',no:'关闭'}
@@ -103,9 +104,11 @@ function App(){
    Proofs({})
    if(page!=="detail"||!done)return
    const controller=new AbortController()
-   fetch(base+"evidence-appendix.jsonl",{signal:controller.signal}).then(r=>r.text()).then(text=>{
-     const rows=text.trim().split("\n").filter(Boolean).map(line=>JSON.parse(line))
-     Proofs(Object.fromEntries(rows.map(r=>[r.id,r])))
+   fetch(api+'/'+job.id+'/evidence',{signal:controller.signal}).then(r=>{
+     if(!r.ok)throw Error()
+     return r.json()
+   }).then(rows=>{
+     if(!controller.signal.aborted)Proofs(rows)
    }).catch(e=>{if(e.name!=="AbortError")E("无法加载证据附录")})
    return ()=>controller.abort()
  },[page,base,done])
@@ -170,9 +173,10 @@ function App(){
  {c.stop_reason==='FULLTEXT_PROBE_LIMIT'&&<small>无片段全文探查已结束，距目标还差 {c.target_positive_papers-c.positive_papers} 篇。</small>}
  {c.stop_reason==='CONTEXT_SOURCE_UNAVAILABLE'&&<small>引用语境来源暂时不可用，可继续调查。</small>}
  {c.stop_reason==='CANDIDATES_EXHAUSTED'&&<small>候选已查完，距目标还差 {s?.shortfall??c.target_positive_papers-c.positive_papers} 篇</small>}</>}
- {s?.selected.map((r:any)=><details className="citation" key={r.paper_id}><summary className="paper"><em>{r.level}</em><span>{r.title}<small>{proofs[r.evidence_ids[0]]?.details?.teacher_openalex_id?"俞凯共同署名 · ":""}{r.evidence_ids.length} 条原文证据</small></span><ChevronRight/></summary>
- {r.evidence_ids.map((id:string)=>{const row=proofs[id];return row&&<div className="quote" key={id}><b>{row.nature.join(" · ")}</b><blockquote>{row.quote}</blockquote><small>{row.display_location}</small>
- <a target="_blank" href={base+"report.html#ev-"+id}>核对原文、署名与荣誉 <ArrowUpRight/></a></div>})}</details>)}</div>})}
+ {s?.selected.map((r:any)=><details className="citation" key={r.paper_id}><summary className="paper"><em>{r.level}</em><span>{r.title}<small>{proofs[r.evidence_ids[0]]?.teacher?"俞凯共同署名 · ":""}{r.evidence_ids.length} 条原文证据</small></span><ChevronRight/></summary>
+ {r.evidence_ids.map((id:string)=>proofs[id]
+   ? <EvidenceCard key={job.id+id} task={job.id} row={proofs[id]} labels={uses}/>
+   : <a key={id} target="_blank" href={base+"report.html#ev-"+id}>在报告中核对证据 <ArrowUpRight/></a>)}</details>)}</div>})}
  </details>
  {done&&<details open><summary>最终声望等级 · 按入选关系统计</summary><article>{['S','A','B','C','U'].map(l=><div className="wide grade" key={l}>{l}<progress max={selected.length||1} value={selected.filter(r=>r.level===l).length}/>{selected.filter(r=>r.level===l).length}</div>)}<small className="wide">C 为指标线索，U 为待核。</small></article></details>}
  </section><aside><div className="head">累计用量</div><dl>{[['HTTP 请求','http_requests'],['模型调用','model_calls'],['Token','model_reported_tokens'],['费用（美元）','model_estimated_usd']].map(([name,key])=><React.Fragment key={key}><dt>{name}</dt><dd>{Number((job.budget.usage?.[key]||0).toFixed(4))}</dd></React.Fragment>)}</dl>

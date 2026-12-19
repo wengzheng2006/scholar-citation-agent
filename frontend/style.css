@@ -24,3 +24,37 @@
 .concepts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:9px}
 .concepts button,.concepts span{padding:4px 10px;border-radius:7px;background:#e2f2ef;color:#165f59;overflow-wrap:anywhere;font-size:13px}
 .concepts button:hover{background:#c7e7e1}
+.proof-actions,.reader-bar,.reader-key,.reader-focus>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.proof-actions{margin-top:12px}
+.proof-actions button,.proof-actions a,.reader-focus a{padding:8px 10px;gap:6px;font-size:13px}
+.proof-actions .read-original{background:#116c66;color:white}
+.proof-actions .read-original:hover{background:#094e49}
+.extract{white-space:pre-wrap;margin:8px 0;font:18px/1.75 Georgia,serif}
+[data-hit=marker],[data-hit=use]{border-radius:3px;background:#ffecab;color:#543c0c}
+[data-hit=marker]{background:#116c66;color:white;font-weight:bold}
+.reader [data-hit=quote]{text-decoration:underline #72a79f 2px;text-underline-offset:4px}
+body:has(.reader[open]){overflow:hidden}
+.reader{border:0;border-radius:16px;color:#21384a;padding:0;width:min(780px,96vw);max-height:91dvh;box-shadow:0 16px 80px #0b223544}
+.reader[open]{display:flex;flex-direction:column}
+.reader::backdrop{background:#0c25399e}
+.reader-bar,.reader>.proof-actions{padding:10px 22px;margin:0;border-bottom:1px solid #dae4e5;justify-content:space-between}
+.reader>.proof-actions{border-top:1px solid #dae4e5;border-bottom:none}
+.reader-body{overflow:auto;overscroll-behavior:contain;padding:0 28px 22px;line-height:1.65;overflow-wrap:anywhere}
+.reader-body>small:first-child{padding-top:18px}
+.reader h2{font-size:20px;line-height:1.4;margin:6px 0 14px}
+.reader h3{font-size:15px;margin:18px 0 4px;color:#116c66}
+.reader-key{position:sticky;top:-1px;background:white;padding:6px 0;gap:8px;font-size:13px;margin-bottom:10px}
+.reader-key button{padding:4px 2px;color:#21384a}
+.reader-key mark{padding:1px 6px}
+.reader-focus{background:#f3f8f7;border-left:3px solid #54aa9b;padding:12px 16px;margin:10px 0}
+.reader-focus>div{justify-content:space-between;color:#116c66;font-size:14px;font-weight:600}
+.reader details{margin:10px 0;border:1px solid #dde6e7;border-radius:8px;box-shadow:none}
+.reader summary{padding:9px 14px;font-size:14px;color:#526778}
+.reader details .extract,.reader details p{margin:8px 14px 14px}
+@media(max-width:600px){
+ .reader-body{padding:0 12px 12px}
+ .reader-bar,.reader>.proof-actions,.reader-focus{padding:10px 12px}
+ .reader-key,.proof-actions{gap:4px}
+ .reader h2{font-size:17px}
+ .reader .extract{font-size:16px}
+}

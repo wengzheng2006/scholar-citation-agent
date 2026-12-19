@@ -17,6 +17,7 @@ from .survey_evidence import (ATTRIBUTION, NATURE, STATES, citing_evidence, grou
 from .appendix import CSV_FIELDS, csv_cell
 from .synthesis import synthesize, visible_articles
 from .author_audit import build_audit
+from .trace import preview, trace
 
 
 REPORT_FIELDS = (*CSV_FIELDS, "anchor_key", "paper_id", "independent_work_id",
@@ -243,7 +244,9 @@ def build(work, destination, *, budget=None):
 
     environment = Environment(loader=FileSystemLoader(Path(__file__).parent), autoescape=select_autoescape(["html"]))
     template = environment.get_template("survey.html")
+    traces = {row["id"]: trace(work, row) for row in audited if row["line"] == "DIRECTED_DISCOVERY"}
     html = template.render(survey=summary, representatives=representatives, appendix=appendix,
+                           traces=traces, preview=preview,
                            writing=writing, short_ids={v: k for k, v in writing["evidence_ids"].items()},
                            nature_labels=NATURE, positive_nature=POSITIVE, status_labels=STATES, attribution_labels=ATTRIBUTION,
                            recognition_labels=RECOGNITION_LABELS, web_link=web_link)
