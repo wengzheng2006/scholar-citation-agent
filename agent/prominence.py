@@ -11,7 +11,7 @@ from .llm.context import LABELS
 from .llm.evaluate import read_jsonl, write_json
 from .llm.review_queue import POSITIVE
 from .llm.survey_citation import is_confirmed_positive
-from .field_roster import FIELD_FILES
+from .field_roster import FIELD_FILES, IDENTITIES
 from .prominence_candidates import generate, load_rules, positive_leads, short_id, survey_observations, survey_teacher_exclusions
 from .representatives_w06 import norm_title
 
@@ -313,16 +313,27 @@ def build(output, observations, work, rules_path, *, previous_reviews=None, exis
     if automatic is not None:
         from .auto_prominence import POLICY as HONOR_POLICY
 
+        identity_data = IDENTITIES.read_bytes()
+        (output / IDENTITIES.name).write_bytes(identity_data)
+        stats["verified_paper_authors_sha256"] = hashlib.sha256(identity_data).hexdigest()
         attempts_by_id = {row["candidate_id"]: row for row in attempts}
         for candidate in queue:
             if not candidate["final"]["reviews"]:
                 attempt = attempts_by_id.get(candidate["id"])
                 candidate["final"]["reason"] = attempt["reason"] if attempt else "AUTOMATIC_REVIEW_BUDGET"
         stats.update(automated_attempted=len(attempts),
+                     online_honor_lookup_attempted=sum(a.get("web_lookup", {}).get("status") not in
+                                                       (None, "LOOKUP_LIMIT", "NO_NAME") for a in attempts),
+                     online_honor_sources=sum(len(a.get("web_lookup", {}).get("sources", [])) for a in attempts),
+                     online_honor_search_skipped=sum(bool(a.get("web_lookup", {}).get("search_skipped")) for a in attempts),
+                     online_honor_lookup_status=dict(sorted(Counter(a["web_lookup"]["status"] for a in attempts
+                                                              if "web_lookup" in a).items())),
                      roster_matches_attempted=sum(row["id"] in attempts_by_id and bool(row["automatic"]["roster_matches"])
                                                   for row in candidates),
                      automated_verified=len(automatic),
-                     automated_pending=len(attempts) - len(automatic),
+                     automated_pending=sum(a.get("model_reviewed", False) and a["level"] == "U" for a in attempts),
+                     automated_indicators_only=sum(a.get("model_reviewed", False) and a["level"] == "C" for a in attempts),
+                     automated_without_decision=sum(not a.get("model_reviewed", False) for a in attempts),
                      automatic_evidence_policy=HONOR_POLICY,
                      queued_without_attempt=sum(not row["final"]["reviews"] and row["id"] not in attempts_by_id for row in queue),
                      automatic_review_sha256=hashlib.sha256((output / AUTO_REVIEW_FILE).read_bytes()).hexdigest())
@@ -342,7 +353,7 @@ def build(output, observations, work, rules_path, *, previous_reviews=None, exis
             active = [a for a in attempts if a["candidate_id"] in directed]
             stats["discovery"].update(
                 roster_hits=sum(bool(a.get("roster_entries")) for a in active),
-                levels=dict(Counter(a.get("level","U") for a in active)),
+                levels=dict(Counter(a["level"] for a in active if a.get("model_reviewed"))),
                 honor_candidates=sum(any(s["label"] != "RESEARCH_METRICS" for s in a["sources"]) for a in active),
                 model_candidates=sum(a.get("model_reviewed", False) for a in active),
                 verified_candidate_ids=sum(a["status"] == "VERIFIED" for a in active),

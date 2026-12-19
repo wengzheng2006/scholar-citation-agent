@@ -168,6 +168,9 @@ def load_rules(path):
     limit = config.get("automatic_review_budget", 8)
     if type(limit) is not int or limit < 0:
         raise ValueError("automatic_review_budget 须为非负整数。")
+    lookup_limit = config.get("online_honor_lookup_limit", 0)
+    if type(lookup_limit) is not int or lookup_limit < 0:
+        raise ValueError("online_honor_lookup_limit 须为非负整数。")
     if not isinstance(config["seed"], str) or not config["seed"]:
         raise ValueError("声望核验 seed 必须是非空字符串。")
     order = config.setdefault("priority_order", list(ORDER))
@@ -232,6 +235,7 @@ def positive_leads(work):
 
 
 def roster_matches(papers, names, ids, rules, roster):
+    paper_ids = {paper["paper_id"] for paper in papers}
     names_for_matching = sorted({norm_title(name) for name in names if name})
     if FIELD_FILES.keys() & rules.keys():
         spellings = {*names, *(p.get("raw_name") for p in papers)}
@@ -241,6 +245,9 @@ def roster_matches(papers, names, ids, rules, roster):
     matches = []
     for name in names_for_matching:
         for entry in roster.get(name, []):
+            verified_papers = entry.get("verified_paper_ids")
+            if verified_papers is not None and paper_ids.isdisjoint(verified_papers):
+                continue
             if entry not in matches:
                 matches.append(entry)
     return matches

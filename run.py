@@ -31,6 +31,7 @@ TOOLS = {
     "refresh-fellows": "agent.prominence_directories",
     "field-roster": "agent.field_roster",
     "check-roster": "agent.roster_check",
+    "import-manual-honors": "agent.import_manual_honors",
     "import-roster": "agent.roster_import",
 }
 
@@ -69,7 +70,8 @@ def pipeline(args):
     from agent.llm.evaluate import read_json, write_json
     from agent.context_retry import archive_context_attempt, pending_context_works, retry_message
     from agent.positive_discovery import DISCOVERY_POLICY, discover
-    from agent.field_roster import roster_digest
+    import hashlib
+    from agent.field_roster import IDENTITIES, roster_digest
     from agent.prominence_w10 import SURVEY_RULES
     from agent.auto_prominence import POLICY as HONOR_POLICY
     from agent.prominence import POSITIVE_PAPER_SCOPE
@@ -90,7 +92,8 @@ def pipeline(args):
     state_path = output / "pipeline.json"
     rules = args.prominence_config or SURVEY_RULES
     policies = {"discovery": [DISCOVERY_POLICY, roster_digest(rules), LOCATE_POLICY, CITATION_POLICY],
-                "prominence": [HONOR_POLICY, POSITIVE_PAPER_SCOPE], "report": REPORT_POLICY}
+                "prominence": [HONOR_POLICY, POSITIVE_PAPER_SCOPE, hashlib.sha256(IDENTITIES.read_bytes()).hexdigest()],
+                "report": REPORT_POLICY}
     identity = {"mode": "directed", "survey": {k: v for k, v in config.items() if k != "budget"}}
     with reserve_output(output) as lock:
         if state_path.exists():

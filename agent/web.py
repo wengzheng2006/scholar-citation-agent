@@ -113,8 +113,10 @@ def file(name: str, path: str):
     target = (root / path).resolve()
     if (not root.is_relative_to(TASKS.resolve()) or not target.is_relative_to(root) or not target.is_file() or
             (target.suffix not in {".html", ".csv", ".jsonl", ".json", ".pdf"} and not (
-                target.relative_to(root).parts[:-1] == ("W-09", "discovery", "texts")
-                and target.name.endswith((".xml.txt", ".html.txt")))) or
+                (target.relative_to(root).parts[:-1] == ("W-09", "discovery", "texts")
+                 and target.name.endswith((".xml.txt", ".html.txt")))
+                or (target.relative_to(root).parts[:-1] == ("prominence", "honor-web-pages")
+                    and target.name.endswith(".html.txt")))) or
             target.relative_to(root).parts[0] not in {"W-09", "W-11", "prominence", "call-budget.json"}):
         raise HTTPException(404)
     if any(part.endswith("cache") for part in target.relative_to(root).parts) or any(

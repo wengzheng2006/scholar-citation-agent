@@ -3,6 +3,7 @@
   "audit_slots": 1,
   "seed": "prominence-audit-v1",
   "automatic_review_budget": 120,
+  "online_honor_lookup_limit": 8,
   "field_supplement": "field-supplement.json",
   "manual_honors": "manual-honors.json",
   "field_honors": "field-honors.json",

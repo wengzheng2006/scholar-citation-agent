@@ -42,6 +42,8 @@ def build_audit(destination, appendix, summary, environment, labels, nature):
         records.append({"id": cid, "name": " / ".join(c["names"]), "leads": leads,
                         "indicators": indicators,
                         "attempt": attempt, "person": matches[0] if matches else None,
+                        "level": attempt.get("level") if attempt.get("model_reviewed")
+                        else "U" if c["final"]["reviews"] else None,
                         "metrics": next(
                             (m for m in indicators if m.get("id") in c["aliases"]), {})})
     if prior and prior["authors"] != {r["id"]: r["leads"] for r in records}:

@@ -237,9 +237,12 @@
     <p>定向检索的 {{ directed.evidence_count }} 条正向证据中，{{ directed.linked_evidence }} 条关联到候选作者。共涉及 {{ directed.candidates }} 条候选记录，{{ directed.queued }} 条进入队列，{{ directed.attempted }} 条有处理记录。核实身份、荣誉或学术任职及正向引文的作者去重后共 {{ directed.verified_people_with_positive_evidence }} 位。</p>
     {% if directed.model_candidates is defined %}
     <p><a href="positive-authors.html">按作者查看已核实的荣誉、论文署名、正向引文和全部待核记录</a></p>
-    <p>名册命中 {{ directed.roster_hits }} 条，荣誉线索 {{ directed.honor_candidates }} 条，终审 {{ directed.model_candidates }} 条，确认 {{ directed.verified_candidate_ids }} 条。未命中者留待更新名册。<a href="../prominence/prominence-attempts.jsonl">逐人核验记录</a></p>
+    <p>名册命中 {{ directed.roster_hits }} 条，荣誉线索 {{ directed.honor_candidates }} 条，终审 {{ directed.model_candidates }} 条，确认 {{ directed.verified_candidate_ids }} 条。<a href="../prominence/prominence-attempts.jsonl">逐人核验记录</a></p>
     <p>S 为诺贝尔奖或图灵奖，A 为院士或学会 Fellow，B 为领域荣誉或重要学术任职。C 仅有指标支持，U 待核，均不计入获得荣誉的人数。论文中的评价与采用归属于该论文。</p>
     {% endif %}
+    {% endif %}
+    {% if survey.prominence.online_honor_lookup_attempted is defined %}
+    <p>在线补查 {{ survey.prominence.online_honor_lookup_attempted }} 位作者，取得 {{ survey.prominence.online_honor_sources }} 条荣誉线索。网页命中仍须结合论文署名核实。{% if survey.prominence.online_honor_search_skipped %}搜索受限后，其中 {{ survey.prominence.online_honor_search_skipped }} 位候选跳过通用搜索，改查学会名录。{% endif %}</p>
     {% endif %}
     {% if survey.prominence.roster_snapshots %}
     <p>名册快照{% for roster in survey.prominence.roster_snapshots %}{{ " · " if loop.first else "；" }}<a href="{{ roster.url }}">{{ roster.coverage|default(roster.label) }}</a>（截至 {{ roster.captured_on }}{% if roster.entry_count is defined %}，{{ roster.entry_count }} 条{% endif %}）{% endfor %}。姓名匹配只提供线索，模型结合署名、历史机构、标识符及来源作最终审核。</p>
@@ -251,7 +254,7 @@
     <p>署名单位证据{% for label, count in survey.prominence.verified_affiliation_work_pairs.items() %}{{ " · " if loop.first else "，" }}{{ recognition(label) }} {{ count }} 项{% endfor %}。<a href="../prominence/prominence-affiliations.jsonl">团队与机构记录</a></p>
     {% endif %}
     {% if survey.prominence.automated_attempted is defined %}
-    <p>各类候选合计处理 {{ survey.prominence.automated_attempted }} 条，其中 {{ survey.prominence.automated_pending }} 条仍待核，队列中另有 {{ survey.prominence.queued_without_attempt }} 条尚未处理。<a href="../prominence/prominence-attempts.jsonl">逐人核验记录</a></p>
+    <p>各类候选合计处理 {{ survey.prominence.automated_attempted }} 条，其中 {{ survey.prominence.automated_pending }} 条仍待核{% if survey.prominence.automated_without_decision is defined %}，{{ survey.prominence.automated_indicators_only }} 条仅有指标，{{ survey.prominence.automated_without_decision }} 条未获得有效判定{% endif %}，队列中另有 {{ survey.prominence.queued_without_attempt }} 条尚未处理。<a href="../prominence/prominence-attempts.jsonl">逐人核验记录</a></p>
     {% endif %}
     {% endif %}
     {% if survey.call_budget %}

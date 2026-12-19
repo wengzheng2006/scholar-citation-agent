@@ -1,0 +1,23 @@
+[
+  {
+    "doi": "10.48550/arxiv.2510.22588",
+    "position": 5,
+    "name": "Ziyang Ma",
+    "orcid": "0000-0002-8195-3262",
+    "openalex_id": "A5100438492",
+    "sources": [
+      {
+        "url": "https://arxiv.org/html/2510.22588v1",
+        "quote": "Ziyang Ma Affiliation: X-LANCE Lab, Shanghai Jiao Tong University",
+        "captured_on": "2026-12-18"
+      },
+      {
+        "url": "https://dblp.org/pid/138/5915-1.html",
+        "quote": "UltraVoice: Scaling Fine-Grained Style-Controlled Speech Conversations for Spoken Dialogue Models. CoRR abs/2510.22588 (2025)",
+        "captured_on": "2026-12-18"
+      }
+    ],
+    "reason": "署名位置、姓名和论文编号对应原文。DBLP 同一作者档案收录这篇论文并关联该 ORCID，号码与 OpenAlex 指标快照一致。",
+    "review_record": "investigations/20261218-acceptance-uro-bench/honor-followup.md"
+  }
+]

@@ -11,7 +11,7 @@ from ..batch_w07 import write_jsonl
 from ..llm.evaluate import read_json, read_jsonl, write_json
 from ..llm.review_queue import POSITIVE
 from ..profile_review import LEVEL_PRIORITY, material_level
-from ..prominence import AFFILIATION_FILE, ATTEMPTS_FILE, COVERAGE_FILE, POSITIVE_PAPER_SCOPE
+from ..prominence import AFFILIATION_FILE, ATTEMPTS_FILE, CANDIDATES_FILE, COVERAGE_FILE, POSITIVE_PAPER_SCOPE
 from .survey_evidence import (ATTRIBUTION, NATURE, STATES, citing_evidence, group_publications,
                               representative_evidence, summarize_representatives, web_link)
 from .appendix import CSV_FIELDS, csv_cell
@@ -25,6 +25,11 @@ RECOGNITION_LABELS = {"CAAI_LANGUAGE_VICE_CHAIR": "中国人工智能学会语�
                       "CSAC_EXECUTIVE_COUNCIL": "中国网络空间安全协会常务理事（历史任职）",
                       "GANSU_NATURAL_SCIENCE_SPECIAL": "甘肃省自然科学奖特等奖（主要完成人）",
                       "ACADEMIC_LEADERSHIP": "学术组织重要任职", "NATIONAL_TALENT": "国家级人才项目入选者",
+                      "THURINGIAN_RESEARCH_AWARD_APPLIED": "图林根州应用研究奖",
+                      "GUANGDONG_SCI_TECH_FIRST_PRIZE": "广东省科学技术奖一等奖",
+                      "GDCIE_YOUNG_INNOVATION_AWARD": "广东省电子信息科学技术奖青年科技创新奖",
+                      "ECIR_BEST_PAPER": "ECIR 2010 并列最佳论文奖共同作者",
+                      "CAAI_YOUNG_RESEARCH_ACHIEVEMENT_AWARD": "中国人工智能学会 2018 年度最佳青年科技成果奖",
                       "NSFC_EXCELLENT_YOUNG": "国家优秀青年科学基金获得者",
                       "PAPER_AWARD": "会议获奖论文共同作者", "QIAN_WEICHANG_AWARD": "钱伟长中文信息处理科学技术奖",
                       "CIPS_YOUTH_VICE_CHAIR": "中国中文信息学会青年工作委员会副主任",
@@ -174,6 +179,42 @@ def build(work, destination, *, budget=None):
             if r["supports_positive"] and r["eligible_for_selection"]}:
         raise ValueError("报告中的正向论文与核查统计不一致。")
     attempts = (read_jsonl(path) if scoped_prominence and (path := prominence / ATTEMPTS_FILE).is_file() else [])
+    if scoped_prominence and (directed := prominence_stats.get("discovery")) and "model_candidates" in directed:
+        positive_ids = {row["id"] for row in evidence
+                        if row["line"] == "DIRECTED_DISCOVERY" and row["supports_positive"]}
+        candidates = [candidate for candidate in read_jsonl(prominence / CANDIDATES_FILE)
+                      if positive_ids.intersection(candidate["automatic"]["citation_leads"])]
+        attempts_by_id = {row["candidate_id"]: row for row in attempts}
+        levels = Counter()
+        processed = 0
+        without_decision = 0
+        verified_levels = {}
+        verified_people = set()
+        for row, author in positive_authors:
+            if row["id"] not in positive_ids:
+                continue
+            honor_levels = {material_level(label) for label in author["honors"]} - {"C"}
+            if honor_levels:
+                cid = author["id"]
+                honor_levels.add(verified_levels.get(cid, "U"))
+                verified_levels[cid] = max(honor_levels, key=LEVEL_PRIORITY.__getitem__)
+                verified_people.add(author["person_id"])
+        for candidate in candidates:
+            cid = candidate["id"]
+            attempt = attempts_by_id.get(cid, {})
+            reviews = candidate["final"]["reviews"]
+            if not (attempt or reviews or cid in verified_levels):
+                continue
+            processed += 1
+            if cid in verified_levels:
+                levels[verified_levels[cid]] += 1
+            elif attempt.get("model_reviewed") or reviews:
+                levels[attempt["level"] if attempt.get("level") in {"C", "U"} else "U"] += 1
+            else:
+                without_decision += 1
+        directed.update(processed=processed, levels={grade: levels[grade] for grade in ("S", "A", "B", "C", "U")},
+                        without_decision=without_decision, unprocessed=len(candidates) - processed,
+                        verified_honor_people=len(verified_people))
     final = select_positive_papers(representatives, additional, attempts)
     selected = {r["id"] for rep in representatives for article in rep["articles"] for r in article["all_records"]}
     published = [row for row in audited if row["id"] in selected]

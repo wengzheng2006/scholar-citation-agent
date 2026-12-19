@@ -16,6 +16,43 @@ FIELD_FILES = {"manual_honors": "人工增补的学者荣誉", "field_honors": "
                "field_supplement": "学会名册、会议奖项与作者档案"}
 
 
+IDENTITIES = ASSET_DIR / "verified-paper-authors.json"
+
+
+def check_source(source, where):
+    if (not isinstance(source, dict)
+            or any(not isinstance(source.get(k), str) or not source[k].strip()
+                   for k in ("url", "quote", "captured_on"))
+            or not source["url"].startswith("https://") or not urlsplit(source["url"]).hostname):
+        raise ValueError(f"{where} 须含完整 HTTPS 地址、原文和日期")
+    date.fromisoformat(source["captured_on"])
+
+
+def load_verified_authors():
+    rows = json.loads(IDENTITIES.read_bytes())
+    if not isinstance(rows, list):
+        raise ValueError("论文作者身份材料须为列表")
+    identities = {}
+    for i, row in enumerate(rows, 1):
+        where = f"{IDENTITIES.name} 第 {i} 条"
+        if (not isinstance(row, dict)
+                or any(not isinstance(row.get(k), str) or not row[k].strip()
+                       for k in ("doi", "name", "openalex_id", "orcid", "reason"))
+                or not re.fullmatch(r"10\.\d{4,9}/\S+", row["doi"])
+                or type(row.get("position")) is not int or row["position"] < 1
+                or not re.fullmatch(r"A[1-9]\d*", row["openalex_id"])
+                or not re.fullmatch(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", row["orcid"])
+                or not isinstance(row.get("sources"), list) or not row["sources"]):
+            raise ValueError(f"{where} 作者身份或来源不完整")
+        for source in row["sources"]:
+            check_source(source, where)
+        key = (row["doi"].lower(), row["position"])
+        if key in identities:
+            raise ValueError(f"{where} 论文与署名位置重复")
+        identities[key] = row
+    return identities
+
+
 def roster_digest(path):
     """Invalidate resumed reviews after a local roster or rules refresh."""
     raw = path.read_bytes()
@@ -53,6 +90,15 @@ def validate_manual(records, filename):
             raise ValueError(f"{where} 的 aliases 须为姓名列表")
         if row.get("year") is not None and (type(row["year"]) is not int or not 1800 <= row["year"] <= 9999):
             raise ValueError(f"{where} 的 year 须为四位年份数字")
+        if "verified_paper_ids" in row and (not isinstance(row["verified_paper_ids"], list)
+                or not row["verified_paper_ids"] or any(not isinstance(pid, str) or not pid.strip()
+                                                       for pid in row["verified_paper_ids"])):
+            raise ValueError(f"{where} 的 verified_paper_ids 须为非空论文 ID 列表")
+        identity = row.get("identity_source")
+        if row.get("origin") == "MANUAL_VERIFIED_REVIEW" and (not row.get("verified_paper_ids") or not identity):
+            raise ValueError(f"{where} 人工复核荣誉须注明已核论文和身份依据")
+        if identity is not None:
+            check_source(identity, f"{where} identity_source")
         for key, pattern in (("id", r"A[1-9]\d*"), ("orcid", r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]")):
             if row.get(key) is not None and (not isinstance(row[key], str) or not re.fullmatch(pattern, row[key])):
                 raise ValueError(f"{where} 的 {key} 格式无效")

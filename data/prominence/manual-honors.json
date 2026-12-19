@@ -1,3 +1,399 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "name": "Chenghu Zhou",
+      "field": "人工智能与地理信息",
+      "label": "CAS_ACADEMICIAN",
+      "url": "https://academics.casad.cas.cn/xshd/kxyjsqylt/2022/d130c/202211/P020240606356218644261.pdf",
+      "quote": "周成虎 | 中国科学院 地理科学与资源研究所 | 院士",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4385573058"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2022.emnlp-main.211.pdf",
+        "quote": "Chenghu Zhou",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Chenghu Zhou"
+        },
+        "match_reason": "论文署名；其脚注单位为IGSNRR, Chinese Academy of Sciences"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Lijie Wen",
+      "field": "自然语言处理与语义解析",
+      "label": "CBPM_STEERING_CHAIR",
+      "url": "https://www.thss.tsinghua.edu.cn/faculty/wenlijie.htm",
+      "quote": "中国业务流程管理大会CBPM指导委员会执行主席",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4290927888"
+      ],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2208.03903",
+        "quote": "wenlj@tsinghua.edu.cn",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "wenlj@tsinghua.edu.cn"
+        },
+        "match_reason": "论文邮箱"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Luo Si",
+      "field": "信息检索与自然语言处理",
+      "label": "ACM_DISTINGUISHED_MEMBER",
+      "url": "https://awards.acm.org/binaries/content/assets/press-releases/2019/october/distinguished-members-2019.pdf",
+      "quote": "Luo Si Alibaba Group Inc.",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4283733706",
+        "W4295990229",
+        "W4385573280"
+      ],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2206.14017",
+        "quote": "Luo Si",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Luo Si"
+        },
+        "match_reason": "论文首页署名，单位为阿里巴巴"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Min Yang",
+      "field": "自然语言处理",
+      "label": "CCF_NLP_YOUNG_AWARD",
+      "url": "https://szs.siat.ac.cn/siat/2025-02/21/article_2025040206131232658.html",
+      "quote": "获得2024年度CCF自然语言处理专委会“青年新锐奖”",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4283733706",
+        "W4295990229",
+        "W4385573280",
+        "W7131861455"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2024.lrec-main.1451.pdf",
+        "quote": "min.yang@siat.ac.cn",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "min.yang@siat.ac.cn"
+        },
+        "match_reason": "论文首页邮箱"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Min Yang",
+      "field": "自然语言处理",
+      "label": "CIPS_YOUTH_VICE_CHAIR",
+      "url": "https://szs.siat.ac.cn/siat/2025-02/21/article_2025040206131232658.html",
+      "quote": "中国中文信息学会青年工作委员会副主任",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4283733706",
+        "W4295990229",
+        "W4385573280",
+        "W7131861455"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2024.lrec-main.1451.pdf",
+        "quote": "min.yang@siat.ac.cn",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "min.yang@siat.ac.cn"
+        },
+        "match_reason": "论文首页邮箱"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Min Zhang",
+      "field": "自然语言处理",
+      "label": "ACL_FELLOW",
+      "url": "https://www.aclweb.org/aclwiki/ACL_Fellows",
+      "quote": "Min Zhang Harbin Institute of Technology (Shenzhen)",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4387428024"
+      ],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2208.12711",
+        "quote": "Fukang Yan1, Xinyan Xiao2, Hua Wu2, Min Zhang1",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Fukang Yan1, Xinyan Xiao2, Hua Wu2, Min Zhang1"
+        },
+        "match_reason": "SeSQL预印本首页署名"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW",
+      "year": 2024
+    },
+    {
+      "name": "Patrick Mäder",
+      "field": "软件工程与人工智能",
+      "label": "THURINGIAN_RESEARCH_AWARD_APPLIED",
+      "url": "https://www.tu-ilmenau.de/unionline/en/menschen/auszeichnungen/details/thueringer-forschungspreis-2020-beide-preise-gingen-an-die-tu-ilmenau-126",
+      "quote": "Patrick Mäder and his research team received the Thuringian Research Award for Applied Research",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "07f1202447aedad79d35148ad6543b3619234539"
+      ],
+      "identity_source": {
+        "url": "https://link.springer.com/article/10.1007/s10664-023-10374-z",
+        "quote": "Patrick Mäder",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Patrick Mäder"
+        },
+        "match_reason": "Springer论文署名及伊尔默瑙工业大学单位"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Ruichu Cai",
+      "field": "人工智能与数据挖掘",
+      "label": "GUANGDONG_SCI_TECH_FIRST_PRIZE",
+      "url": "https://teacher.gdut.edu.cn/cairuichu/zh_CN/index/108715/list/index.htm",
+      "quote": "广东省科学技术进步一等奖",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4416249975"
+      ],
+      "identity_source": {
+        "url": "https://dblp.org/rec/conf/ijcnn/HaoCSXC25",
+        "quote": "Ruichu Cai",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Ruichu Cai"
+        },
+        "match_reason": "IJCNN论文署名及广东工业大学单位"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Ruichu Cai",
+      "field": "人工智能与数据挖掘",
+      "label": "NSFC_EXCELLENT_YOUNG",
+      "url": "https://teacher.gdut.edu.cn/cairuichu/zh_CN/index/108715/list/index.htm",
+      "quote": "国家优秀青年科学基金获得者",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4416249975"
+      ],
+      "identity_source": {
+        "url": "https://dblp.org/rec/conf/ijcnn/HaoCSXC25",
+        "quote": "Ruichu Cai",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Ruichu Cai"
+        },
+        "match_reason": "IJCNN论文署名及广东工业大学单位"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Ruifeng Xu",
+      "field": "自然语言处理",
+      "label": "QIAN_WEICHANG_AWARD",
+      "url": "https://www.slai.edu.cn/en/teacher/147",
+      "quote": "Qian Weichang Chinese Information Processing Science and Technology Award, Chinese Information Processing Society of China, Second Completed Person",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W7131861455"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2024.lrec-main.1451.pdf",
+        "quote": "Ruifeng Xu",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Ruifeng Xu"
+        },
+        "match_reason": "论文署名与单位"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW",
+      "year": 2022
+    },
+    {
+      "name": "Yefeng Zheng",
+      "field": "人工智能与医学影像",
+      "label": "AIMBE_FELLOW",
+      "url": "https://en.westlake.edu.cn/faculty/yefeng-zheng.html",
+      "quote": "a fellow of American Institute for Medical and Biological Engineering (AIMBE)",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4385571878"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2023.findings-acl.435.pdf",
+        "quote": "Yunyan Zhang², Yu Huang², Yefeng Zheng² and Kai Yu¹†",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Yunyan Zhang², Yu Huang², Yefeng Zheng² and Kai Yu¹†"
+        },
+        "match_reason": "CSS论文首页署名及腾讯作者组"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Yefeng Zheng",
+      "field": "人工智能与医学影像",
+      "label": "IEEE_FELLOW",
+      "url": "https://en.westlake.edu.cn/faculty/yefeng-zheng.html",
+      "quote": "He is a fellow of Institute of Electrical and Electronics Engineers (IEEE)",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4385571878"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2023.findings-acl.435.pdf",
+        "quote": "Yunyan Zhang², Yu Huang², Yefeng Zheng² and Kai Yu¹†",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Yunyan Zhang², Yu Huang², Yefeng Zheng² and Kai Yu¹†"
+        },
+        "match_reason": "CSS论文首页署名及腾讯作者组"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Zhifeng Hao",
+      "field": "人工智能与数据挖掘",
+      "label": "GUANGDONG_SCI_TECH_FIRST_PRIZE",
+      "url": "https://dmir.gdut.edu.cn/info/1036/1281.htm",
+      "quote": "2015年获广东省科学技术奖一等奖",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4416249975"
+      ],
+      "identity_source": {
+        "url": "https://dblp.org/rec/conf/ijcnn/HaoCSXC25",
+        "quote": "Zhifeng Hao",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "Zhifeng Hao"
+        },
+        "match_reason": "IJCNN论文署名及广东工业大学单位"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Zhoujun Li",
+      "field": "自然语言处理",
+      "label": "CAAI_LANGUAGE_VICE_CHAIR",
+      "url": "https://sist.gdufs.edu.cn/info/1020/7263.htm",
+      "quote": "中国人工智能学会语言智能专委会副主任委员",
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": [
+        "W4385573339",
+        "W4388551826"
+      ],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2205.07686",
+        "quote": "lizj@buaa.edu.cn",
+        "captured_on": "2026-12-17",
+        "snapshot": {
+          "text": "lizj@buaa.edu.cn"
+        },
+        "match_reason": "论文北航作者邮箱"
+      },
+      "source_review": "investigations/20261216-030814-6ae08b/manual-honor-review-19.json",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Luo Si",
+      "field": "信息检索与自然语言处理",
+      "label": "NSF_CAREER",
+      "url": "https://www.cs.purdue.edu/news/articles/2008/si-career-award.html",
+      "quote": "Professor Luo Si for earning a National Science Foundation CAREER Award",
+      "year": 2008,
+      "verified_paper_ids": [
+        "W4283733706"
+      ],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2206.14017#page=1",
+        "quote": "Luo Si",
+        "match_reason": "论文署名单位为阿里巴巴，普渡资料将 Luo Si 与阿里研究团队相连。",
+        "supporting_url": "https://www.cs.purdue.edu/homes/clifton/cs473/LSI.pdf#page=1",
+        "captured_on": "2026-12-17"
+      },
+      "captured_on": "2026-12-17",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Min Yang",
+      "field": "自然语言处理",
+      "label": "GDCIE_YOUNG_INNOVATION_AWARD",
+      "url": "https://gdcie.org.cn/UpLoadFiles/image/file/20241230/20241230101441_0781.pdf#page=2",
+      "quote": "授予王远航、冯文杰、刘大洋、杨敏、罗远强5人获青年科技创新奖",
+      "year": 2024,
+      "verified_paper_ids": [
+        "W7131861455"
+      ],
+      "identity_source": {
+        "url": "https://aclanthology.org/2024.lrec-main.1451.pdf#page=1",
+        "quote": "min.yang@siat.ac.cn",
+        "match_reason": "论文邮箱与机构主页一致，机构主页也列明同一年度和奖项。",
+        "supporting_url": "https://isynbio.siat.ac.cn/siat/2025-02/21/article_2025022803261423290.html",
+        "captured_on": "2026-12-17"
+      },
+      "captured_on": "2026-12-17",
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Zhoujun Li",
+      "field": "信息检索与自然语言处理",
+      "label": "ECIR_BEST_PAPER",
+      "url": "https://sigir.org/files/forum/2010J/2010j-sigirforum-gurrin.pdf#page=10",
+      "quote": "by Xiaoshi Yin, Jimmy Huang and Zhoujun Li",
+      "year": 2010,
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": ["W4388551826"],
+      "identity_source": {
+        "url": "https://arxiv.org/pdf/2305.06655#page=1",
+        "quote": "lizj@buaa.edu.cn",
+        "captured_on": "2026-12-17",
+        "supporting_url": "https://link.springer.com/chapter/10.1007/978-3-642-12275-0_43",
+        "match_reason": "会议报告列出两篇并列最佳论文及该作者的北航机构；Springer 署名与 QURG 的北航署名对应。奖是作者在另一篇论文中获得的。"
+      },
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    },
+    {
+      "name": "Min Yang",
+      "field": "自然语言处理",
+      "label": "CAAI_YOUNG_RESEARCH_ACHIEVEMENT_AWARD",
+      "url": "https://www.suat-sz.edu.cn/info/1177/2243.htm",
+      "quote": "中国人工智能学会2018年度最佳青年科技成果奖",
+      "year": 2018,
+      "captured_on": "2026-12-17",
+      "verified_paper_ids": ["W7131861455", "W4283733706"],
+      "identity_source": {
+        "url": "https://aclanthology.org/2024.lrec-main.1451.pdf#page=1",
+        "quote": "min.yang@siat.ac.cn",
+        "captured_on": "2026-12-17",
+        "supporting_url": "https://arxiv.org/pdf/2206.14017#page=1",
+        "match_reason": "TP-Link、Proton 与深圳理工大学获奖资料列有同一中科院深圳先进技术研究院邮箱，先进院机构主页也列明该奖。"
+      },
+      "origin": "MANUAL_VERIFIED_REVIEW"
+    }
+  ]
 }

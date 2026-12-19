@@ -85,7 +85,7 @@ python -X utf8 run.py resume $id
 
 1. **选篇与索引**（`select`）。对齐学者身份，选择代表作，合并 DOI、arXiv 和题名可识别的论文版本。自动选篇比较关键词在标题和摘要节选中的命中情况，再按公开全文线索和发表日期从新到旧选择。作者角色和被引数仅供展示。指定作品时沿用输入顺序。
 2. **定向检索**（`discovery`）。按引用论文汇总可获取的片段，初筛正向候选进入全文核查。片段残缺但有明确关联原句时补查全文。整篇代表作的候选均缺片段时，轮流探查可能有公开正文的候选，每篇代表作最多 3 篇、全任务最多 5 篇。来源中断且尚未达标时可查看阶段报告并续跑。先复核缓存中的成功来源，再按可用条件尝试 OpenAlex XML、arXiv HTML、公开 PDF。程序定位参考文献和正文标记，模型判断归属及用途。首轮没有确认正向用途的论文会对已定位窗口进行独立复核。
-3. **声望核验**（`prominence`）。结合论文署名和[本地名册](data/prominence/survey-rules.json)核对身份、荣誉和机构。核查按自定义顺序逐项比较，声望使用暂定档位，关键词按加权主题分比较，引用类型按初筛用途是否命中比较。最终等级以核验结果为准。S、A、B 对应不同荣誉层级，C 仅表示影响力指标线索，U 表示待核。
+3. **声望核验**（`prominence`）。结合论文署名、[本地名册](data/prominence/survey-rules.json)及按需补查的官方网页核对身份、荣誉和机构。核查按自定义顺序逐项比较，声望使用暂定档位，关键词按加权主题分比较，引用类型按初筛用途是否命中比较。最终等级以核验结果为准。S、A、B 对应不同荣誉层级，C 仅表示影响力指标线索，U 表示待核。
 4. **报告生成**（`report`）。按论文去重计入配额，保留多处证据。程序校验模型生成的论述及证据编号，再输出报告。共同署名会单独标注，论文中的评价不能直接归为某位署名者的个人观点。
 
 正向用途包括方法采用（`ADOPT`）、扩展（`EXTEND`）、明确肯定（`PRAISE`）、资源复用（`RESOURCE_REUSE`）和已实施的设计启发（`IMPLEMENTED_INSPIRATION`）。仅作背景介绍或罗列已有基线成绩不足以入选。
@@ -112,6 +112,16 @@ python -X utf8 run.py resume $id
 ## 第三方资料
 
 仓库附有 [academic-awards 许可](data/prominence/academic-awards-LICENSE.txt) 和 [best 许可](data/prominence/best-LICENSE.txt)。这些声明适用于相应第三方资料。引用调查结论前请复核原文和荣誉来源。
+
+## 作者身份与荣誉补查
+
+声望阶段只核验全文确认正向的引用论文作者。项目默认在 [survey-rules.json](data/prominence/survey-rules.json) 中设置 `online_honor_lookup_limit` 为 8，按候选人数计。设为 0 可关闭在线荣誉补查，未配置该字段的旧规则也保持关闭。该设置不影响其他联网步骤或模型调用。
+
+- 优先使用本地荣誉材料。人工复核记录保存在 [manual-honors.json](data/prominence/manual-honors.json)，限定适用论文。专项[作者身份材料](data/prominence/verified-paper-authors.json)按 DOI、署名位置及姓名匹配，并排除身份冲突。身份材料本身不能证明荣誉。
+- 对只有指标或缺少本地荣誉线索的作者，优先跨论文分配补查名额。系统将作者姓名与荣誉检索词发送给 DuckDuckGo Lite，每人最多读取两个搜索结果中的学会或高校页面。未获得线索时再查 AAAI 和 AIMBE 名录。搜索受限时，本轮后续候选跳过通用搜索。请求受调查总预算和主机预算限制。
+- 模型核对署名、机构、身份标识及原文摘录。网页线索不直接确定等级。证据不足或等级矛盾时保留待核。已核荣誉、仅指标、待核及未获得有效判定分别统计。
+- 在 `W-11/positive-authors.html` 查看逐人核验结果。`prominence/prominence-attempts.jsonl` 保存补查过程和来源，`prominence/honor-web-pages/` 保存命中页面的文本快照。原始页面按 SHA-256 命名。
+- 使用 `python run.py tools check-roster` 离线检查名册。`python run.py tools import-manual-honors` 适用于协作者既有复核记录格式和预设姓名映射，建议先通过 `--output` 导出至新文件复核。名册变更会使旧调查的核查顺序失效，使用新任务目录运行。
 
 ## 调查偏好与离线回放
 

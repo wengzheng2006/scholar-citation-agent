@@ -9,11 +9,12 @@ import fitz
 from .llm.anchored import as_object
 from .llm.evaluate import read_json
 from .llm.survey_citation import is_confirmed_positive
-from .field_roster import signature
+from .field_roster import load_verified_authors, signature
+from .representatives_w06 import doi_value
 
 PROMPT = Path(__file__).parent / "llm/profile_verification.prompt.txt"
 AFFILIATION = Path(__file__).parent / "llm/affiliation_review.prompt.txt"
-POLICY = "local-profile-v7"
+POLICY = "local-profile-v10-scoped-search"
 LEVELS = {"S": "国际最高荣誉", "A": "院士或学会 Fellow", "B": "领域荣誉或学术任职",
           "C": "高影响力指标线索", "U": "待核"}
 LEVEL_PRIORITY = {level: rank for rank, level in enumerate(reversed(LEVELS))}
@@ -25,6 +26,29 @@ def material_level(label):
     if label.endswith(("_FELLOW", "_ACADEMICIAN")) or label in {"NAS_MEMBER", "NAE_MEMBER", "AMACAD_MEMBER"}:
         return "A"
     return "C" if label == "RESEARCH_METRICS" else "B"
+
+
+INSUFFICIENT_IDENTITY = re.compile(
+    r"无法(?:独立)?(?:确认|核实)(?:其|作者|候选人|两者)?身份|"
+    r"(?:缺少|缺乏)(?:独立)?身份(?:依据|证据|佐证)|无法排除同名|"
+    r"身份(?:关联|匹配|证据|依据)?(?:仍然|仍)?不足(?!以)|"
+    r"(?:身份(?:关联|匹配|证据|依据)?|材料|证据)(?:仍然|仍)?不足以(?:确认|核实)|"
+    r"无法(?:独立)?确认(?:其|两者)?(?:是否)?为?同一人|不能确认(?:为)?同一人|"
+    r"(?:应|仍|保持|保留)待核"
+)
+STATED_LEVEL = re.compile(r"(?:评为|判为|归为|应为|应给|应判为)\s*([SABCU])(?=\s*级|[^A-Za-z]|$)", re.I
+)
+INSUFFICIENT_METRICS = re.compile(
+    r"(?:不(?:足以|能)|无法)(?:支持|认定|评为|达到)\s*[Cc]\s*级?|"
+    r"(?:无法|不能|不足以)(?:据此)?(?:确认|认定|核实|证明)(?:该|这些)?"
+    r"(?:学术|影响力|研究)?指标(?:确实)?(?:属于|归属于|对应)(?:该|这位|论文)?(?:作者|候选人|本人)|"
+    r"(?:指标|影响力证据)(?:证据)?不足(?:以(?:支持|认定)高影响力|[。；，、]|$)"
+)
+INSUFFICIENT_HONOR = re.compile(
+    r"(?:无|未见|没有)(?:任何|可核实的?|可认定的?)?(?:个人|学术)?(?:荣誉|头衔)|"
+    r"(?:无法|不能)(?:证实|确认|核实|认定)(?:其|该)?(?:荣誉|头衔)|"
+    r"(?:荣誉|头衔)(?:证据|依据|材料)?不足"
+)
 
 
 def decode_affiliations(raw, item):
@@ -69,6 +93,28 @@ def decode_profile(raw, item):
             raise ValueError("SCHEMA_FIELDS")
         if not result["claims"]:
             raise ValueError("SCHEMA_FIELDS")
+    if level != "U":
+        # A merged author profile can contain bylines beyond the reviewed papers.
+        for claim in result["claims"]:
+            scope = item["sources"][claim["source"]].get("verified_paper_ids")
+            if scope is not None and any(item["papers"][i].get("paper_id") not in scope for i in papers):
+                return {"level": "U", "papers": [], "claims": [], "reason": "人工荣誉材料未覆盖所选论文署名，保留待核。"}
+        reason = result["reason"]
+        strongest = max((material_level(c["label"]) for c in result["claims"]), key=LEVEL_PRIORITY.__getitem__)
+        insufficient = (INSUFFICIENT_IDENTITY.search(reason)
+                        or (level == "C" and INSUFFICIENT_METRICS.search(reason))
+                        or (level != "C" and INSUFFICIENT_HONOR.search(reason)))
+        stated_levels = {grade.upper() for grade in STATED_LEVEL.findall(reason)}
+        if insufficient:
+            explanation = "判定理由表明证据不足"
+        elif stated_levels - {level}:
+            explanation = "判定理由所述等级与结果字段不一致"
+        elif strongest != level:
+            explanation = f"引用证据最高支持 {strongest} 级"
+        else:
+            return result
+        return {"level": "U", "papers": [], "claims": [],
+                "reason": f"{explanation}，暂不能确认模型给出的 {level} 级。原判定理由：{reason}"}
     return result
 
 
@@ -76,6 +122,7 @@ class Papers:
     def __init__(self, work, linked):
         self.work = work
         self.pdfs, self.evidence, self.structured = {}, {}, {}
+        self.verified_authors = load_verified_authors()
         path = work / "selection.json"
         self.titles = {r["key"]: r.get("anchor", {}).get("title") for r in
                        (read_json(path)["representatives"] if path.is_file() else [])}
@@ -132,13 +179,18 @@ class Papers:
 
     def describe(self, paper):
         pid = paper["paper_id"]
-        data = {k: paper.get(k) for k in ("name", "raw_name", "title", "openalex_id", "orcid", "s2_author_id",
+        data = {k: paper.get(k) for k in ("paper_id", "name", "raw_name", "title", "openalex_id", "orcid", "s2_author_id",
                                         "institutions", "raw_affiliation", "position", "identity_conflict")}
         if data["raw_name"] and signature(data["raw_name"]) != signature(data["name"]):
             # A merged index profile can have a different name than the actual PDF byline.
             data["index_display_name"] = data.pop("name")
             data["name"] = data["raw_name"]
             data["identity_scope"] = "核验论文原始署名。索引显示名可能串人，不能据此将该档案的荣誉、指标或 ORCID 转给论文作者。"
+        verified = self.verified_authors.get((doi_value(paper.get("doi")), paper["position"]))
+        if (verified and not data["identity_conflict"] and "index_display_name" not in data
+                and signature(data["name"]) == signature(verified["name"])
+                and all(not data[key] or data[key] == verified[key] for key in ("openalex_id", "orcid"))):
+            data["verified_author_identity"] = verified
         rows = self.evidence.get((paper["anchor"], pid), [])
         if rows and "index_display_name" in data:
             data["cited_work"] = self.titles.get(paper["anchor"])
