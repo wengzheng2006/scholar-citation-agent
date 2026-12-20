@@ -128,7 +128,7 @@ def validate_config(config):
             raise ValueError("代表作 ID 不可重复，representative_count 须与 ID 数量一致。")
         scope["representative_ids"] = ids
         scope["representative_count"] = len(ids)
-    count = scope.setdefault("representative_count", 3)
+    count = scope.setdefault("representative_count", 1)
     if type(count) is not int or not 1 <= count <= 30:
         raise ValueError("代表作数量须为 1 至 30 的整数。")
     return config
