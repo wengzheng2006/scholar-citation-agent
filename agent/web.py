@@ -109,7 +109,7 @@ def preview_works(values: dict[str, str]):
                     return None
 
             gold = []
-            if not scope.get("representative_ids") and not focus.get("research_directions"):
+            if not scope.get("representative_ids"):
                 gold = gold_order(works, teacher["openalex_id"], only_gold=True)
             picks, warnings = recommend(works, scope, focus, discovery, preview_gold=gold,
                                         probe=estimate if "openalex" in indexes else None,
@@ -131,7 +131,7 @@ def preview_works(values: dict[str, str]):
     manual = bool(scope.get("representative_ids"))
     keywords = bool(focus.get("research_directions"))
     if keywords and not manual:
-        # Only reorder matches already selected by the keyword filter.
+        # Pin selected priority papers after filling any gaps in keyword matches.
         picks = gold_order(picks, teacher["openalex_id"])
     selection = [work_id(w) for w in picks]
     pinned = selection if keywords else [work_id(w) for w in picks if w in gold]

@@ -93,8 +93,16 @@ def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True,
     asked = scope.get("representative_ids")
     count = scope["representative_count"]
     targeted = bool(focus.get("research_directions")) or any(w["named"] for w in works)
+    fallback_ids = set()
     if asked:
         works = specified(works, asked)
+    elif preview_gold and focus.get("research_directions"):
+        # Probe keyword matches first. Only unused slots reach the fallback papers.
+        matches = [w for w in works if w["named"] or w.get("topic_score")]
+        matched_ids = {work_id(w) for w in matches}
+        fallback = [w for w in preview_gold if work_id(w) not in matched_ids]
+        fallback_ids = {work_id(w) for w in fallback}
+        works = matches + fallback
     elif preview_gold:
         targeted = False
         gold_ids = {work_id(w) for w in preview_gold}
@@ -106,7 +114,7 @@ def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True,
     for work in works:
         key = work_id(work)
         goal = discovery.get("target_overrides", {}).get(key, discovery.get("target_per_work", 1))
-        if not asked and targeted and not (work["named"] or work.get("topic_score")):
+        if not asked and targeted and key not in fallback_ids and not (work["named"] or work.get("topic_score")):
             continue
         # Never infer a merged work's total from just its published version.
         total = work.get("cited_by_count") if len(work["version_work_ids"]) == 1 else None
@@ -129,6 +137,9 @@ def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True,
         result.append(work)
         if len(result) == count:
             break
+    added = sum(work_id(w) in fallback_ids for w in result)
+    if added:
+        warnings.append(f"符合关键词或题名的推荐作品不足，已补充 {added} 篇其他代表作，供您选择。")
     if not result and targeted and not any(w["named"] or w.get("topic_score") for w in works):
         warnings.append("没有作品命中关键词或题名。请调整关键词，或搜索并手动指定代表作。")
     elif len(result) < count:
