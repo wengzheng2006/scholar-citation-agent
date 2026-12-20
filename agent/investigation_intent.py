@@ -6,7 +6,8 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-from .llm.context import CitationClassifier, MODEL, digest, dump
+from .llm.context import CitationClassifier, digest, dump
+from .llm_config import model_config
 
 PROMPT = Path(__file__).parent / "llm/investigation_intent.prompt.txt"
 POLICY = "intent-v1"
@@ -152,7 +153,7 @@ def prepare(output, focus, budget):
     path = output / "keyword-analysis.json"
     item = {"question": focus.get("question", "").strip(), "keywords": focus.get("research_directions", []),
             "citation_types": focus.get("citation_types", [])}
-    fingerprint = digest(dump([POLICY, MODEL, PROMPT.read_text(encoding="utf8"), item]))
+    fingerprint = digest(dump([POLICY, model_config().identity, PROMPT.read_text(encoding="utf8"), item]))
     fallback = False
     if path.exists():
         try:

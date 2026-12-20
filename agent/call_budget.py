@@ -111,6 +111,8 @@ class CallBudget:
     def before_model(self):
         self.check_pause()
         with self.lock:
+            if self.blocked and self.blocked.get("limit") == "missing_usage":
+                raise BudgetExceeded(self.blocked["message"])
             for limit, key in (("max_model_calls", "model_calls"), ("max_model_tokens", "model_reported_tokens"),
                                ("max_model_estimated_usd", "model_estimated_usd")):
                 self.check(limit, self.usage[key], self.rules.get(limit))
@@ -132,7 +134,14 @@ class CallBudget:
 
     def observe_model(self, usage, estimate):
         with self.lock:
+            previous = self.usage["model_calls_with_usage"]
             self.add_model_usage(usage, estimate)
+            if ((self.rules.get("max_model_tokens") is not None and self.usage["model_calls_with_usage"] == previous)
+                    or (self.rules.get("max_model_estimated_usd") is not None and estimate is None)):
+                message = "模型未返回预算所需的 Token 用量，请检查接口的 usage 字段。"
+                self.blocked = {"limit": "missing_usage", "message": message}
+                self.save()
+                raise BudgetExceeded(message)
             self.save()
 
     def intervals(self, defaults):

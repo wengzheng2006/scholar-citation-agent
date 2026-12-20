@@ -5,7 +5,8 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..call_budget import BudgetExceeded
-from ..llm.context import CitationClassifier, MODEL, digest, dump
+from ..llm.context import CitationClassifier, digest, dump
+from ..llm_config import model_config
 from ..llm.evaluate import read_json, write_json
 from ..llm.review_queue import POSITIVE
 from .survey_evidence import CLASSIFIED_STATUSES, NATURE, complete_positive
@@ -115,12 +116,13 @@ def synthesize(destination, representatives, rows, budget, focus=None, *, compac
             if ref in cards:
                 cards[ref]["study"] = row["independent_work_id"]
                 cards[ref]["byline"] = ""
-    fingerprint = digest(dump([cards, focus, contributions, compact]))
+    config = model_config()
+    fingerprint = digest(dump([config.identity, cards, focus, contributions, compact]))
     previous = {}
     path = destination / "synthesis.json"
     if path.is_file():
         saved = read_json(path)
-        if (saved.get("policy") == POLICY and saved.get("model") == MODEL and
+        if (saved.get("policy") == POLICY and saved.get("model") == config.model and
                 saved.get("input_sha256") == fingerprint and saved.get("evidence_ids") == ids):
             previous = saved
     model = CitationClassifier(destination / "writing-ledger.jsonl", cache=destination / "writing-cache",
@@ -208,7 +210,7 @@ def synthesize(destination, representatives, rows, budget, focus=None, *, compac
             lead = writer.classify(facts, run_id="writing:lead") or None
         except (BudgetExceeded, RuntimeError, ValueError) as exc:
             omissions["lead"] = [str(exc)]
-    result = {"policy": POLICY, "report_policy": REPORT_POLICY, "model": MODEL, "input_sha256": fingerprint,
+    result = {"policy": POLICY, "report_policy": REPORT_POLICY, "model": config.model, "input_sha256": fingerprint,
               "lead": lead,
               "overview": overview, "analyses": analyses, "evidence_ids": ids, "rejected_sentences": omissions}
     write_json(destination / "synthesis.json", result)

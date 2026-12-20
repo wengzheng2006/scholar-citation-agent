@@ -34,7 +34,7 @@ def source_settings(settings=None):
 def s2_headers():
     from dotenv import dotenv_values
 
-    from .deepseek_config import ENV_FILE
+    from .llm_config import ENV_FILE
 
     key = os.environ.get("S2_API_KEY") or os.environ.get("SEMANTIC_SCHOLAR_API_KEY")
     if not key:

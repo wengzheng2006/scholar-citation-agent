@@ -221,7 +221,10 @@ def classify(runs, output, *, budget=None, ranking=None):
     ledger = output / "api-ledger.jsonl"
     if ledger.exists() and budget is None:
         raise ValueError("Use a new directory for another live model run")
-    write_json(output / "model-protocol.json", {"temperature": 0, "policy": CLASSIFICATION_POLICY,
+    from .llm_config import model_config
+    config = model_config()
+    write_json(output / "model-protocol.json", {"model": config.model, "temperature": config.options.get("temperature"),
+               "policy": CLASSIFICATION_POLICY,
                "prompt_sha256": {PROMPT.name: digest(PROMPT.read_text(encoding="utf-8"))}})
     rank = None
     if ranking:

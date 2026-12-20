@@ -1,4 +1,4 @@
-"""DeepSeek citation classification with exact-quote validation and an audit ledger."""
+"""OpenAI-compatible citation classification with exact-quote validation and an audit ledger."""
 
 import argparse
 import hashlib
@@ -12,15 +12,12 @@ from pathlib import Path
 
 import requests
 
-from ..deepseek_config import get_api_key
+from ..call_budget import BudgetExceeded
+from ..llm_config import DEFAULT_API, DEFAULT_RATES, get_api_key, model_config
 from ..parse.recheck import RECHECK_ACTIONS
 
 
 PROMPT = Path(__file__).with_name("citation_v1.prompt.txt")
-MODEL = "deepseek-flash"
-API = "https://api.deepseek.com/chat/completions"
-PRICING_URL = "https://api-docs.deepseek.com/quick_start/pricing/"
-PEAK_USD_PER_MILLION = {"input_hit": 0.006, "input_miss": 0.30, "output": 1.20}
 LABELS = {"IMPLEMENTED_INSPIRATION", "ADOPT", "EXTEND", "PRAISE", "RESOURCE_REUSE", "BASELINE", "BACKGROUND", "NEGATIVE", "INSPIRATION"}
 ATTRIBUTIONS = {"ATTRIBUTED", "AMBIGUOUS", "UNRESOLVED"}
 ACTIONS = {"NONE", *RECHECK_ACTIONS}
@@ -89,18 +86,23 @@ def validate(raw, item):
     return result
 
 
-def estimate(usage):
-    if not usage or not all(type(usage.get(k)) is int for k in ("prompt_tokens", "completion_tokens")):
+def estimate(usage, rates=DEFAULT_RATES):
+    if rates is None or not isinstance(usage, dict) or not all(
+            type(usage.get(k)) is int and usage[k] >= 0 for k in ("prompt_tokens", "completion_tokens")):
         return None
-    hit = usage.get("prompt_cache_hit_tokens", 0) or 0
+    details = usage.get("prompt_tokens_details")
+    hit = usage.get("prompt_cache_hit_tokens", details.get("cached_tokens") if isinstance(details, dict) else 0)
+    if type(hit) is not int or not 0 <= hit <= usage["prompt_tokens"]:
+        hit = 0
     miss = usage["prompt_tokens"] - hit
-    return round((hit * PEAK_USD_PER_MILLION["input_hit"] + miss * PEAK_USD_PER_MILLION["input_miss"]
-                  + usage["completion_tokens"] * PEAK_USD_PER_MILLION["output"]) / 1_000_000, 12)
+    return round((hit * rates["input_hit"] + miss * rates["input_miss"]
+                  + usage["completion_tokens"] * rates["output"]) / 1_000_000, 12)
 
 
 class CitationClassifier:
     def __init__(self, ledger, *, cache=None, post=None, prompt_path=PROMPT, input_validator=validate_input,
                  decoder=validate, terminal_errors=(), budget=None, max_tokens=650, max_attempts=3):
+        self.config = model_config()
         self.ledger = ledger
         self.cache = cache
         self.post = post if post is not None else requests.post
@@ -164,16 +166,20 @@ class CitationClassifier:
     def classify(self, item, *, run_id):
         self.input_validator(item)
         user = dump(item)
-        payload = {"model": MODEL, "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": self.max_tokens,
-                   "response_format": {"type": "json_object"},
+        config = self.config
+        payload = {"model": config.model, **config.options, config.token_field: self.max_tokens,
                    "messages": [{"role": "system", "content": self.prompt}, {"role": "user", "content": user}]}
-        request_hash = digest(dump(payload))
+        request_hash = digest(dump(payload if config.api == DEFAULT_API else [config.api, payload]))
         ledger = {"run_id": run_id, "request_sha256": request_hash, "prompt_version": self.version,
-                  "prompt_sha256": self.prompt_sha256, "requested_model": MODEL, "temperature": 0}
+                  "prompt_sha256": self.prompt_sha256, "requested_model": config.model,
+                  "endpoint_sha256": digest(config.api), "temperature": payload.get("temperature"),
+                  "rates_per_million": config.rates}
         cached = self.cached_response(request_hash)
         if cached is not None:
             return self.decode_cached(cached, item, ledger)
-        headers = {"Authorization": "Bearer " + get_api_key()}
+        if self.budget is not None:
+            config.validate_budget(self.budget.rules)
+        headers = {} if config.key is None else {"Authorization": "Bearer " + get_api_key(config)}
         failure = None
         for attempt in range(1, self.max_attempts + 1):
             request = {**payload, "messages": list(payload["messages"])}
@@ -189,7 +195,7 @@ class CitationClassifier:
             if self.budget is not None:
                 self.budget.before_model()
             try:
-                response = self.post(API, json=request, headers=headers, timeout=(10, 60), allow_redirects=False)
+                response = self.post(config.api, json=request, headers=headers, timeout=(10, config.timeout), allow_redirects=False)
                 event["http_status"] = response.status_code
                 if response.status_code != 200:
                     failure = f"HTTP_{response.status_code}"
@@ -200,14 +206,28 @@ class CitationClassifier:
                         raise ValueError("INVALID_API_RESPONSE")
                     event.update(response_id=body.get("id"), actual_model=body.get("model"),
                                  system_fingerprint=body.get("system_fingerprint"), usage=body.get("usage"))
-                    event["estimate_peak_usd"] = estimate(body.get("usage"))
+                    event["estimate_peak_usd"] = estimate(body.get("usage"), config.rates)
                     if self.budget is not None:
                         self.budget.observe_model(body.get("usage"), event["estimate_peak_usd"])
-                    choice = (body.get("choices") or [{}])[0]
+                    choices = body.get("choices")
+                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                        raise ValueError("INVALID_API_RESPONSE")
+                    choice = choices[0]
                     event["finish_reason"] = choice.get("finish_reason")
-                    content = choice.get("message", {}).get("content")
+                    message = choice.get("message")
+                    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                        raise ValueError("INVALID_API_RESPONSE")
+                    content = message["content"]
+                    if "response_format" not in config.options:
+                        fence = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", content, re.I | re.S)
+                        if fence:
+                            content = fence[1]
                     result = self.decode_response(content, item, event)
                     failure = None
+            except BudgetExceeded:
+                event.update(outcome="MISSING_USAGE", elapsed_s=round(time.monotonic() - begin, 4))
+                append(self.ledger, event)
+                raise
             except requests.RequestException:
                 failure = "TRANSPORT_FAILURE"
             except ValueError:

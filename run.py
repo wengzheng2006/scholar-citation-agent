@@ -12,6 +12,7 @@ from agent.call_budget import BudgetExceeded, CallBudget
 ROOT = Path(__file__).resolve().parent
 STAGES = ("select", "discovery", "prominence", "report")
 TOOLS = {
+    "check-llm": "agent.llm.check",
     "rewrite-report": "agent.report.survey",
     "fetch-demo": "agent.fetch.demo",
     "smoke-fetch": "agent.smoke_w03",
@@ -166,6 +167,12 @@ def pipeline(args):
             save("running", stage)
             print(f"[{index+1}/4] {stage}", flush=True)
             try:
+                if stage != "select" or args.stage == "all":
+                    from agent.llm_config import get_api_key, model_config
+                    llm = model_config()
+                    llm.validate_budget(limits)
+                    if llm.key is not None:
+                        get_api_key(llm)
                 if stage == "select":
                     select_survey(config, work, budget=budget)
                 elif stage == "discovery":
@@ -247,7 +254,8 @@ def main(argv=None):
         parser.add_argument("name", choices=TOOLS)
         parser.add_argument("args", nargs=argparse.REMAINDER, help="直接传给该工具，例如 fetch-demo --help")
         tool = parser.parse_args(argv[1:])
-        return subprocess.call([sys.executable, "-m", TOOLS[tool.name], *tool.args], cwd=ROOT)
+        python_args = ["-X", "utf8"] if sys.flags.utf8_mode else []
+        return subprocess.call([sys.executable, *python_args, "-m", TOOLS[tool.name], *tool.args], cwd=ROOT)
 
     parser = argparse.ArgumentParser(description="选篇与索引、定向检索、声望核验、生成报告", epilog="交互命令 wizard | tasks | status ID | resume ID | partial-report ID | web | tools --help")
     parser.add_argument("stage", nargs="?", choices=("all", *STAGES), default="all")

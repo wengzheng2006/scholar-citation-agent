@@ -22,9 +22,53 @@ python -X utf8 run.py tools check-roster
 
 | 变量 | 用途 |
 | --- | --- |
-| `DEEPSEEK_API_KEY` | 完整调查必需，使用 DeepSeek Flash 进行语义判断、身份核验和报告写作 |
+| `LLM_API_KEY` | 模型服务密钥，默认使用 Bearer 认证。DeepSeek 官方地址仍兼容旧的 `DEEPSEEK_API_KEY` |
+| `LLM_BASE_URL` | 默认 `https://api.deepseek.com`。填服务根路径（按服务要求含版本号）或以 `/chat/completions` 结尾的完整地址 |
+| `LLM_MODEL` | 模型标识，默认服务沿用 `deepseek-flash`，其他服务必须填写 |
+| `LLM_INPUT_USD`、`LLM_OUTPUT_USD` | 每百万输入、输出 Token 的美元单价。自定义模型使用默认调查预算时两者都要填 |
+| `LLM_CACHED_INPUT_USD` | 可选，缓存命中输入的单价，留空按普通输入计费 |
 | `OPENALEX_API_KEY` | 推荐配置，用于索引访问及 OpenAlex XML 正文获取 |
 | `S2_API_KEY` | 可选，用于 Semantic Scholar 引用语境，也接受 `SEMANTIC_SCHOLAR_API_KEY` |
+
+### 切换模型服务
+
+网页与命令行共用根目录的 `.env`，同名进程环境变量优先。接口须兼容 OpenAI Chat Completions，返回非流式 `choices[0].message.content` 字符串。只提供原生 Messages 或 Responses 的服务需通过兼容网关接入。切换服务时同时替换密钥、地址、模型和单价。只向可信服务发送调查材料。已有调查续跑会保留已完成的步骤，如需用新模型重做全部判定，请新建任务。
+
+第三方服务示例（地址、模型和价格仅为示例，请按实际服务替换）：
+
+~~~dotenv
+LLM_BASE_URL=https://gateway.example.org/v1
+LLM_MODEL=your-model-id
+LLM_API_KEY=your-key
+LLM_INPUT_USD=1.0
+LLM_OUTPUT_USD=2.0
+~~~
+
+本地免鉴权服务示例：
+
+~~~dotenv
+LLM_BASE_URL=http://127.0.0.1:1234/v1
+LLM_MODEL=local-model-id
+LLM_AUTH=none
+LLM_INPUT_USD=0
+LLM_OUTPUT_USD=0
+~~~
+
+远程接口要求 HTTPS。仅本机回环地址允许 HTTP 和 `LLM_AUTH=none`。默认 DeepSeek Flash 继续使用项目原有估算单价，可以手动覆盖。启用 Token 或美元预算时，服务须返回相应用量，缺失时调查暂停。美元估算使用 `usage.prompt_tokens` 和 `usage.completion_tokens`，实际费用以服务商账单为准。
+
+- 服务不接受 `response_format` 时设置 `LLM_JSON_MODE=false`，模型仍须按提示返回 JSON，允许外层 Markdown 代码块。
+- 服务不接受固定温度时设置 `LLM_SEND_TEMPERATURE=false`。如需更换输出上限字段，设置 `LLM_TOKEN_FIELD=max_completion_tokens`。
+- 仅 DeepSeek 官方地址默认发送关闭思考的参数。设置 `LLM_DISABLE_THINKING=false` 可省略此参数。
+- `LLM_TIMEOUT` 是读取超时秒数，默认 60。
+
+先执行离线配置检查。第二条命令可选，会发送一次合成测试请求，可能产生少量费用。
+
+~~~powershell
+python -X utf8 run.py tools check-llm
+python -X utf8 run.py tools check-llm --live
+~~~
+
+### 命令行调查
 
 启动交互向导，按回车接受默认值。保存配置后输入 `y` 启动调查，或稍后使用任务编号续跑。
 

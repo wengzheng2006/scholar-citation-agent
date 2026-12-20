@@ -8,7 +8,7 @@ from pathlib import Path
 
 import fitz
 
-from .context import CitationClassifier, PEAK_USD_PER_MILLION, PRICING_URL, append, digest, evidence_sources
+from .context import CitationClassifier, append, digest, evidence_sources
 
 
 def read_json(path):
@@ -72,8 +72,8 @@ def main():
         "gold_path": "W-05-v0.8/evidence.jsonl", "gold_sha256": digest((args.runs / "W-05-v0.8/evidence.jsonl").read_text(encoding="utf-8")),
         "using_gold_to_tune": False, "num_passes": 2, "local_cache": False,
         "comparison": "Exact structured equality including reason, quote and confidence. Semantic equality compares nature, attribution and next_action.",
-        "cost_basis": "USD conservative peak-price estimate, not the account invoice", "rates_per_million": PEAK_USD_PER_MILLION,
-        "pricing_source": PRICING_URL, "rate_snapshot_date": "2026-12-09",
+        "model": classifier.config.model, "rates_per_million": classifier.config.rates,
+        "cost_basis": "Estimated USD from configured rates; unavailable without rates",
     })
     cases = list(reference_cases(args.runs))
     for id_, item, _ in cases:
