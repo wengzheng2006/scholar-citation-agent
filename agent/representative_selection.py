@@ -23,7 +23,7 @@ GENERAL_TERMS = re.compile(
 )
 
 
-def gold_order(works, teacher_id):
+def gold_order(works, teacher_id, *, only_gold=False):
     library = json.loads(GOLD_PAPERS.read_text(encoding="utf-8"))
     priority = {p["openalex_id"]: i for i, p in enumerate(library.get(teacher_id, []))}
 
@@ -32,6 +32,8 @@ def gold_order(works, teacher_id):
         ids = [work["id"], *work["version_work_ids"]]
         return min(priority.get(wid.rsplit("/", 1)[-1], len(priority)) for wid in ids)
 
+    if only_gold:
+        works = [w for w in works if position(w) < len(priority)]
     return sorted(works, key=position)
 
 
@@ -85,13 +87,18 @@ def specified(works, ids):
     return result
 
 
-def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True, teacher_id="A5043098653"):
+def recommend(works, scope, focus, discovery, *, probe=None, openalex_only=True, teacher_id="A5043098653",
+              preview_gold=None):
     """Counts are eligibility checks, never sort keys. Keep named works visible on a miss."""
     asked = scope.get("representative_ids")
     count = scope["representative_count"]
     targeted = bool(focus.get("research_directions")) or any(w["named"] for w in works)
     if asked:
         works = specified(works, asked)
+    elif preview_gold:
+        targeted = False
+        gold_ids = {work_id(w) for w in preview_gold}
+        works = [*preview_gold, *(w for w in works if work_id(w) not in gold_ids)]
     elif not targeted and not GENERAL_TERMS.sub("", normalize(focus.get("question", ""))):
         works = gold_order(works, teacher_id)
     result, warnings = [], []

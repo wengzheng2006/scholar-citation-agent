@@ -5,7 +5,7 @@ type Work={
  id:string,title:string,date:string,citations:number|null,estimate:number|null,
  versions:string[],named:boolean,hits:string[],open:boolean
 }
-export type Preview={items:Work[],selection:string[],warnings:string[],manual:boolean,requests:number}
+export type Preview={items:Work[],selection:string[],pinned?:string[],warnings:string[],manual:boolean,requests:number}
 
 export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  data:Preview,values:Record<string,string>,back:()=>void,refresh:(ids?:string[])=>void,
@@ -19,9 +19,14 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  const byId=new Map(data.items.map(w=>[w.id,w]))
  const ids=chosen.filter(id=>byId.has(id))
  const selected=ids.map(id=>byId.get(id)!)
- const pool=React.useMemo(()=>[...data.items].sort(
-   (a,b)=>(b.citations??-1)-(a.citations??-1)
- ),[data.items])
+
+ const pinned=data.pinned
+ const pool=React.useMemo(()=>{
+   const rank=new Map(pinned?.map((id,i)=>[id,i]))
+   return [...data.items].sort((a,b)=>
+     (rank.get(a.id)??rank.size)-(rank.get(b.id)??rank.size)||
+     (b.citations??-1)-(a.citations??-1))
+ },[data.items,pinned])
  const words=query.trim().toLowerCase().split(/\s+/)
  const matches=pool.filter(w=>words.every(q=>[w.title,...w.versions].join(' ').toLowerCase().includes(q)))
  const toggle=(id:string)=>choose(prev=>prev.includes(id)?prev.filter(k=>k!==id):[...prev,id])
@@ -45,7 +50,7 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
        {data.warnings.map(m=><p key={m} className="pick-warn">{m}</p>)}
        <label className="pick-search"><Search/><input type="search" aria-label="搜索代表作" placeholder="搜索题名或 OpenAlex ID"
          value={query} onChange={e=>{search(e.target.value);more(12)}}/></label>
-       <small>共 {matches.length} 篇 · 按 OpenAlex 总被引量从高到低排列，未知排在最后</small>
+       <small>共 {matches.length} 篇 · {pinned?.length?'推荐作品优先，其余按':'按'} OpenAlex 总被引量从高到低排列，未知排在最后</small>
      </div>
      {matches.slice(0,limit).map(w=>{
        const on=ids.includes(w.id)

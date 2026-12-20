@@ -77,7 +77,7 @@ def new(values: dict[str, str]):
 def preview_works(values: dict[str, str]):
     from .call_budget import BudgetExceeded, CallBudget
     from .fetch import FetchError
-    from .representative_selection import citation_filter, recommend, work_id
+    from .representative_selection import citation_filter, gold_order, recommend, work_id
     from .survey import catalog, resolve_teacher, survey_index
 
     config = task_config({**values, **WEB_DEFAULTS})
@@ -108,7 +108,10 @@ def preview_works(values: dict[str, str]):
                     estimates_unavailable = True
                     return None
 
-            picks, warnings = recommend(works, scope, focus, discovery,
+            gold = []
+            if not scope.get("representative_ids") and not focus.get("research_directions"):
+                gold = gold_order(works, teacher["openalex_id"], only_gold=True)
+            picks, warnings = recommend(works, scope, focus, discovery, preview_gold=gold,
                                         probe=estimate if "openalex" in indexes else None,
                                         openalex_only=indexes == ["openalex"], teacher_id=teacher["openalex_id"])
             if estimates_unavailable:
@@ -125,8 +128,11 @@ def preview_works(values: dict[str, str]):
                       "citations": w.get("cited_by_count"), "estimate": w.get("in_scope"),
                       "hits": [h["concept"] for h in w.get("topic_hits", [])],
                       "named": w["named"], "open": w["oa_hint"]})
-    return {"items": items, "selection": [work_id(w) for w in picks], "warnings": warnings,
-            "manual": bool(scope.get("representative_ids")), "requests": budget.usage["http_requests"]}
+    manual = bool(scope.get("representative_ids"))
+    selection = [work_id(w) for w in picks]
+    pinned = selection if focus.get("research_directions") else [work_id(w) for w in picks if w in gold]
+    return {"items": items, "selection": selection, "warnings": warnings,
+            "pinned": [] if manual else pinned, "manual": manual, "requests": budget.usage["http_requests"]}
 
 
 def evidence_rows(task):
