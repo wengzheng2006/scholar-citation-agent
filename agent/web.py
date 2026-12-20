@@ -129,10 +129,18 @@ def preview_works(values: dict[str, str]):
                       "hits": [h["concept"] for h in w.get("topic_hits", [])],
                       "named": w["named"], "open": w["oa_hint"]})
     manual = bool(scope.get("representative_ids"))
+    keywords = bool(focus.get("research_directions"))
+    if keywords and not manual:
+        # Only reorder matches already selected by the keyword filter.
+        picks = gold_order(picks, teacher["openalex_id"])
     selection = [work_id(w) for w in picks]
-    pinned = selection if focus.get("research_directions") else [work_id(w) for w in picks if w in gold]
+    pinned = selection if keywords else [work_id(w) for w in picks if w in gold]
+    if manual:
+        pinned = []
+    rank = {key: i for i, key in enumerate(pinned)}
+    items.sort(key=lambda item: rank.get(item["id"], len(rank)))
     return {"items": items, "selection": selection, "warnings": warnings,
-            "pinned": [] if manual else pinned, "manual": manual, "requests": budget.usage["http_requests"]}
+            "pinned": pinned, "manual": manual, "requests": budget.usage["http_requests"]}
 
 
 def evidence_rows(task):

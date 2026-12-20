@@ -20,7 +20,7 @@ export function Representatives({data,values,back,refresh,confirm,busy,error}:{
  const ids=chosen.filter(id=>byId.has(id))
  const selected=ids.map(id=>byId.get(id)!)
 
- const pinned=data.pinned
+ const pinned=data.manual?undefined:(data.pinned??data.selection)
  const pool=React.useMemo(()=>{
    const rank=new Map(pinned?.map((id,i)=>[id,i]))
    return [...data.items].sort((a,b)=>
